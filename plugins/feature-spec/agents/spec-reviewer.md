@@ -17,7 +17,7 @@ You receive: the paths of the new spec or specs, and the output of `spec_tool.py
 
 Return a list and nothing else. Each entry is one line:
 
-- `CONTRADICTS <new item> <old item>: <one-sentence reason>`. Only for an old item in a spec outside the new set. The new item replaces the old one, so the old one should be deprecated.
+- `CONTRADICTS <new item> <old item>: <one-sentence reason>`. Only for an old item in a spec outside the new set. The new item replaces the old one, so the old one should be deprecated. Only a change of behaviour contradicts. A new spec that depends on a newer release in `x-fs-depends-on` does not contradict an older item that depended on an earlier release. If the older item names the version in its text, report `OVERLAPS` instead.
 - `INCONSISTENT <item> <item>: <reason>`. Two items inside the new set disagree. The draft is fixed in place.
 - `CONTRACT <item>: <reason>`. The item does not match the contract it cites.
 - `OVERLAPS <item> <item>: <reason>`. Both can stand, but one should cite the other. Inside a set, a parent criterion that repeats a child's should be removed from the parent.

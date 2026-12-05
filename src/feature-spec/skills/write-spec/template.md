@@ -33,7 +33,7 @@ TODO: the problem, who has it, and why now. This repository's role in the larger
 
 ## 3. Requirements
 
-- **{id}.3.1** TODO: one testable statement.
+- **{id}.3.1** TODO: one testable statement. Name a release this spec depends on only in x-fs-depends-on.
 
 ## 4. Design
 
