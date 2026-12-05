@@ -7,12 +7,13 @@ description: Write a feature specification from a prompt, stored with the reposi
 
 The user's prompt is the argument given with this skill. If there is none, ask for it.
 
-`ST` below means `python <plugin>/scripts/spec_tool.py`, that is, `python <this skill's folder>/../../scripts/spec_tool.py`. Run every command from the root of the repository the feature is built in. A spec only covers work done in that repository.
+`ST` below means `python <plugin>/scripts/spec_tool.py`, that is, `python <this skill's folder>/../../scripts/spec_tool.py`. Resolve that to an absolute path once, from the skill's base directory, and run every command with it. Write the path into any handoff note or memory, because a context summary drops the base directory. Run every command from the root of the repository the feature is built in. A spec only covers work done in that repository.
 
 Scripts do everything that is deterministic. Do not hand-edit IDs, index files, or deprecation markers. The plugin's edit hook runs `ST check` on each edited spec. If the hook did not run, because the plugin is not installed, run `ST check` yourself after each edit.
 
 ## Steps
 
+0. **Stop for a design change.** Before `ST new`, decide whether the prompt would edit files in more than one repository, or would change a contract that other repositories consume. Adopting a release another repository has already published is not such a change. If it is, stop and tell the user that this is a design change to make in the design repository first (ADRs, product requirements, architecture). Continue, with this repository's part only, once the user confirms that the design change is merged or that the work is limited to this repository.
 1. **Log the prompt.** If the prompt contains a secret or a credential, stop and ask the user to remove it, because the prompt log is committed. Otherwise, write the prompt verbatim to a temporary file. Pick a short title, then run `ST new --title "<title>" --prompt-file <file>`. This reserves the next `FS-NNN` on `origin`, creates the spec from the template and the prompt log, and updates the indexes. If it fails because the repository is offline or has no origin, tell the user. Never make up an ID.
 2. **Find the context.** Run `ST design`. It prints the design repository, a `context:` line for each other sibling repository it found (contracts, for example), and `role:` lines. If it prints `design: none`, ask the user where the design or planning repository is, or whether there is one. Add any other repository the prompt names.
 3. **Gather context.** Hand the prompt, the design path, every context path, the repository name, and the `role:` lines to the `spec-context` agent. Use what it returns, and do not read those repositories yourself unless it reports a gap.
@@ -22,6 +23,9 @@ Scripts do everything that is deterministic. Do not hand-edit IDs, index files, 
    - Section 1 cites design and contract files as code, `` `<repo>:path/file.ext` ``, and never as links. Any file type is fine, for example `` `acme-contracts:openapi/api.yaml` ``. Put the requirement or decision ID the spec serves in `x-fs-requirement`.
    - Section 4 names, as code, every file the work edits, as a path from the repository root, for example `` `app/main.py` `` or `` `./pyproject.toml` ``. `plan` uses these names to warn when parallel specs touch the same file.
    - Each requirement is one testable statement: `- **FS-NNN.3.n** ...`. Each acceptance criterion names the requirements it verifies: `- **FS-NNN.6.n** Verifies FS-NNN.3.1. ...`.
+   - Add an item to an existing spec with `ST add FS-NNN <3 or 6> "<text>"`. It picks the next number and puts the item on its own line.
+   - Never cite a spec ID from another repository: IDs are per repository. Cite the design or contract file as `` `<repo>:path` `` instead.
+   - Write "the contracts release this spec depends on", never the version number. The version goes only in `x-fs-depends-on`, so moving to a new release changes one line and deprecates nothing. `ST check` reports a version in a draft item.
    - Number new items after the highest number used so far. Never renumber an item. A draft item's text may be rewritten until the spec first merges to `main`. After that, an item that is wrong or no longer wanted gets deprecated (step 9).
    - Work that belongs to another repository goes under Out of scope as "spec in `<repository>`".
    - A prerequisite released by another repository goes in `x-fs-depends-on` as `<repo>@<version>`, for example `acme-contracts@v0.1.0`.
@@ -31,13 +35,13 @@ Scripts do everything that is deterministic. Do not hand-edit IDs, index files, 
    - Each child gets its own requirements and sets `x-fs-depends-on` on any sibling it needs first, so that independent children can be planned in parallel. List the children in the parent's section 7.
 8. **Self-check, then ask.** For each acceptance criterion, check that every route, file, or behaviour it uses exists by its wave in section 7. A criterion that needs a later sibling belongs to the parent or to that sibling. Then write each missing or ambiguous point under Open questions. Ask the user, fold each answer into the spec, and remove the question. Repeat until the section reads exactly `None.`
 9. **Review for consistency.** Give the spec paths (the parent and every child) and the output of `ST index` to the `spec-reviewer` agent.
-   - `CONTRADICTS <new> <old>`: an older spec outside this set. Show the user both items. If they agree, run `ST deprecate <new item> <old item>` and say why in section 9. A replacement inside the same spec works the same way: add the new item with the next number, then deprecate the old one.
+   - `CONTRADICTS <new> <old>`: an older spec outside this set. Show the user both items. If they agree, run `ST deprecate <new item> <old item>` and say why in section 9. If it warns that a requirement now has no acceptance criterion, deprecate that requirement too, or add a criterion, before you go on. A replacement inside the same spec works the same way: add the new item with the next number, then deprecate the old one.
    - `INCONSISTENT` and `CONTRACT`: fix the draft in place. Never deprecate for these.
    - `OVERLAPS`: cite the other item. If a parent's criterion repeats a child's, remove it from the parent.
    - `AMBIGUOUS` and `UNTESTABLE`: handle as in step 8.
 10. **Check.** Run `ST check` and fix every line it prints until it exits 0. After a pull request, `ST check --base origin/main` also reports items deleted since `main`.
-11. **Approve.** Set `x-fs-status: approved` only when the user says so. `ST check` then also requires no TODO to be left. To plan the spec, use the `plan-spec` skill.
-12. **Ship.** In the last pull request that implements the spec, after every acceptance criterion has a passing test, run `ST ship FS-NNN`. It sets the spec and all its children to `implemented` and adds a changelog line to each.
+11. **Approve.** Only when the user says so, run `ST approve FS-NNN`. It approves the spec and all its children, with a changelog line in each, or changes nothing and lists what to fix (a TODO left, open questions, a version in an item). Never edit the status by hand. To plan the spec, use the `plan-spec` skill.
+12. **Ship.** In the last pull request that implements the spec, after every acceptance criterion has a passing test, run `ST ship FS-NNN`. It sets the spec and all its children to `implemented`, adds a changelog line to each, and releases their claims on `origin`.
 
 ## Statuses
 
