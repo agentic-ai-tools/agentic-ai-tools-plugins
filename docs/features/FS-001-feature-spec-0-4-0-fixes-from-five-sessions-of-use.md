@@ -4,7 +4,7 @@ title: "feature-spec 0.4.0: fixes from five sessions of use"
 description: "Fixes the feature-spec plugin's friction seen in five sessions of real use: a findable tool path, an approve command, approval and claim gates, stale-claim cleanup, contract versions kept out of items, safe item insertion, and a stop when a prompt spans repositories."
 tags: [feature-spec]
 x-fs-id: FS-001
-x-fs-status: approved
+x-fs-status: implemented
 x-fs-repo: agentic-ai-tools-plugins
 x-fs-requirement: "ADR-029"
 x-fs-parent: ""
@@ -128,3 +128,4 @@ None.
 
 - 2026-12-04: created.
 - 2026-12-04: approved.
+- 2026-12-04: implemented.

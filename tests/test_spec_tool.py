@@ -396,21 +396,25 @@ def test_ship_marks_the_family_implemented(repo: Path) -> None:
 
 
 def test_claims_are_shared_exclusive_and_released(tmp_path: Path) -> None:
+    import shutil
     import socket
 
     a = make_repo(tmp_path, "a")
     b = make_repo(tmp_path, "b", origin=tmp_path / "origin.git")
+    for path in new(a, "X", "Y"):
+        fill(path)  # claim needs approved specs; both clones see the same files
+    shutil.copytree(a / "docs", b / "docs")
     assert st.cmd_claims(b) == ["no claims"]
-    st.cmd_claim(a, "FS-002", ["app/main.py", "app/x.py"])
-    with pytest.raises(st.ToolError, match="FS-002 is already claimed: FS-002 on"):
-        st.cmd_claim(b, "FS-002", ["app/y.py"])
-    st.cmd_claim(b, "FS-003", ["app/main.py"])
+    st.cmd_claim(a, "FS-001", ["app/main.py", "app/x.py"])
+    with pytest.raises(st.ToolError, match="FS-001 is already claimed: FS-001 on"):
+        st.cmd_claim(b, "FS-001", ["app/y.py"])
+    st.cmd_claim(b, "FS-002", ["app/main.py"])
     seen = st.cmd_claims(b)
-    assert any(c.startswith("FS-002 on ") and c.endswith("app/main.py, app/x.py") for c in seen)
-    assert "OVERLAP app/main.py: FS-002, FS-003" in seen
+    assert any(c.startswith("FS-001 on ") and c.endswith("app/main.py, app/x.py") for c in seen)
+    assert "OVERLAP app/main.py: FS-001, FS-002" in seen
     assert socket.gethostname() not in "\n".join(seen)
-    st.cmd_release(a, ["FS-002"])
-    assert [c[:6] for c in st.cmd_claims(b)] == ["FS-003"]
+    st.cmd_release(a, ["FS-001"])
+    assert [c[:6] for c in st.cmd_claims(b)] == ["FS-002"]
 
 
 def test_design_lists_context_repos_and_prefers_role_rows(tmp_path: Path) -> None:
@@ -437,3 +441,184 @@ def test_cli_new_child_without_prompt_and_ship(repo: Path) -> None:
     fill(next((repo / "docs/features").glob("FS-002-*.md")))
     assert st.main(["--root", str(repo), "ship", "FS-001"]) == 0
     assert st.main(["--root", str(repo), "ship", "FS-001"]) == 1  # already implemented
+
+
+# ---------- FS-001 ----------
+
+TOOL = f'python "{Path(st.__file__).resolve().as_posix()}"'
+
+
+def claim_refs(root: Path) -> str:
+    return subprocess.run(
+        ["git", "ls-remote", "origin", "refs/feature-specs/claims/*"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+
+
+def test_unknown_spec_reference_says_what_to_cite(repo: Path) -> None:  # FS-001.6.9
+    (path,) = new(repo, "Thing")
+    fill(path)
+    text = path.read_text(encoding="utf-8")
+    path.write_text(
+        text.replace("The service returns the thing.", "As FS-020.3.8 says. See FS-001.3.99."),
+        encoding="utf-8",
+    )
+    problems = st.check_all(repo)
+    assert "cite the design or contract file" in next(p for p in problems if "FS-020.3.8" in p)
+    assert "cite the design" not in next(p for p in problems if "FS-001.3.99" in p)
+
+
+def test_draft_items_must_not_name_a_dependency_version(repo: Path) -> None:  # FS-001.6.6
+    (path,) = new(repo, "Thing")
+    fill(path, status="draft", depends="[acme-contracts@v0.5.0]")
+    text = (
+        path.read_text(encoding="utf-8")
+        .replace("The service stores the thing.", "Responses validate against 0.5.0.")
+        .replace("The service returns the thing.", "Fixtures match 10.5.0.")
+        .replace("A stored thing is returned.", "The pinned v0.5.0 is used.")
+    )
+    path.write_text(text, encoding="utf-8")
+    found = [p for p in st.check_all(repo) if "x-fs-depends-on" in p]
+    assert len(found) == 2
+    assert any("FS-001.3.1" in p for p in found) and any("FS-001.6.1" in p for p in found)
+    path.write_text(text.replace("x-fs-status: draft", "x-fs-status: approved"), encoding="utf-8")
+    assert not [p for p in st.check_all(repo) if "x-fs-depends-on" in p]
+
+
+def test_add_appends_the_next_item_on_its_own_line(repo: Path, capsys) -> None:  # FS-001.6.7
+    (path,) = new(repo, "Thing")
+    fill(path, status="draft")
+    extra = (
+        "- **FS-001.6.2** Verifies FS-001.3.1. Two.\n"
+        "- **FS-001.6.3** Verifies FS-001.3.2. Three.\n"
+        "- **FS-001.6.4** Verifies FS-001.3.1. Four,\n  over two lines.\n"
+    )
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("is returned.\n", "is returned.\n" + extra), encoding="utf-8")
+    st.cmd_deprecate(repo, "FS-001.6.3", ["FS-001.6.4"])
+    assert st.cmd_add(repo, "FS-001", 6, "Verifies FS-001.3.2. Five.") == "FS-001.6.5"
+    lines = path.read_text(encoding="utf-8").splitlines()
+    at = lines.index("- **FS-001.6.5** Verifies FS-001.3.2. Five.")
+    assert (
+        lines[at - 1].lstrip().startswith("> Deprecated by")
+        and lines[at - 2] == "  over two lines."
+    )
+    assert st.check_all(repo) == []
+    before = path.read_text(encoding="utf-8")
+    with pytest.raises(st.ToolError, match="cites no requirement"):
+        st.cmd_add(repo, "FS-001", 6, "No citation.")
+    with pytest.raises(st.ToolError, match="section"):
+        st.cmd_add(repo, "FS-001", 4, "x")
+    with pytest.raises(st.ToolError, match="line break"):
+        st.cmd_add(repo, "FS-001", 3, "a\nb")
+    with pytest.raises(st.ToolError, match="does not exist"):
+        st.cmd_add(repo, "FS-009", 3, "x")
+    assert path.read_text(encoding="utf-8") == before
+    assert st.main(["--root", str(repo), "add", "FS-001", "3", "It deletes the thing."]) == 0
+    assert capsys.readouterr().out.strip() == "FS-001.3.3"
+
+
+def test_deprecate_warns_when_a_requirement_loses_its_last_criterion(repo: Path) -> None:
+    # FS-001.6.8
+    old, newer = new(repo, "Old", "Newer")
+    fill(old)
+    fill(newer)
+    text = old.read_text(encoding="utf-8")
+    old.write_text(text.replace("FS-001.3.1 and FS-001.3.2.", "FS-001.3.1."), encoding="utf-8")
+    warnings = st.cmd_deprecate(repo, "FS-002.6.1", ["FS-001.6.1"])
+    assert any("requirement FS-001.3.1 now has no acceptance criterion" in w for w in warnings)
+    assert not any("FS-001.3.2" in w for w in warnings)
+
+
+def test_approve_sets_the_family_approved_or_changes_nothing(repo: Path) -> None:  # FS-001.6.2
+    (parent,) = new(repo, "Parent")
+    (child,) = new(repo, "Child", parent="FS-001")
+    (grand,) = new(repo, "Grand", parent="FS-002")
+    family = (parent, child, grand)
+    for p in family:
+        fill(p, status="draft")
+    good = grand.read_text(encoding="utf-8")
+    grand.write_text(good.replace("A stored thing", "TODO a stored thing"), encoding="utf-8")
+    before = {p: p.read_text(encoding="utf-8") for p in family}
+    with pytest.raises(st.ToolError, match="no TODO left"):
+        st.cmd_approve(repo, "FS-001")
+    assert all(p.read_text(encoding="utf-8") == t for p, t in before.items())
+    grand.write_text(good, encoding="utf-8")
+    assert st.cmd_approve(repo, "FS-001") == ["FS-001", "FS-002", "FS-003"]
+    for p in family:
+        text = p.read_text(encoding="utf-8")
+        assert "x-fs-status: approved" in text and text.rstrip().endswith(": approved.")
+    assert st.check_all(repo) == []
+    with pytest.raises(st.ToolError, match="not draft"):
+        st.cmd_approve(repo, "FS-001")
+
+
+def test_approve_a_child_alone(repo: Path) -> None:  # FS-001.6.2
+    (parent,) = new(repo, "Parent")
+    (child,) = new(repo, "Child", parent="FS-001")
+    fill(parent, status="draft")
+    fill(child, status="draft")
+    assert st.main(["--root", str(repo), "approve", "FS-002"]) == 0
+    assert "x-fs-status: draft" in parent.read_text(encoding="utf-8")
+    assert "x-fs-status: approved" in child.read_text(encoding="utf-8")
+
+
+def test_claim_refuses_a_spec_that_is_not_approved(repo: Path) -> None:  # FS-001.6.3
+    (path,) = new(repo, "Thing")
+    fill(path, status="draft")
+    with pytest.raises(st.ToolError, match="not approved"):
+        st.cmd_claim(repo, "FS-001", ["app/x.py"])
+    assert claim_refs(repo) == ""
+
+
+def test_claims_on_implemented_specs_are_stale(repo: Path) -> None:  # FS-001.6.4
+    x, y = new(repo, "X", "Y")
+    fill(x)
+    fill(y)
+    st.cmd_claim(repo, "FS-001", ["app/main.py"])
+    st.cmd_claim(repo, "FS-002", ["app/main.py"])
+    assert "OVERLAP app/main.py: FS-001, FS-002" in st.cmd_claims(repo)
+    x.write_text(
+        x.read_text(encoding="utf-8").replace("x-fs-status: approved", "x-fs-status: implemented"),
+        encoding="utf-8",
+    )
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "ship x")
+    git(repo, "push", "-q", "origin", "HEAD:main")
+    seen = st.cmd_claims(repo)
+    stale = [c for c in seen if c.startswith("STALE ")]
+    assert len(stale) == 1 and stale[0].startswith("STALE FS-001 on ")
+    assert not any(c.startswith("OVERLAP") for c in seen)
+
+
+def test_ship_releases_the_family_claims(repo: Path) -> None:  # FS-001.6.5
+    (parent,) = new(repo, "Parent")
+    (child,) = new(repo, "Child", parent="FS-001")
+    fill(parent)
+    fill(child)
+    st.cmd_claim(repo, "FS-001", ["a.py"])
+    st.cmd_claim(repo, "FS-002", ["b.py"])
+    assert claim_refs(repo)
+    st.cmd_ship(repo, "FS-001")
+    assert claim_refs(repo) == ""
+
+
+def test_ship_without_claims_exits_0(repo: Path) -> None:  # FS-001.6.5
+    (path,) = new(repo, "Thing")
+    fill(path)
+    assert st.main(["--root", str(repo), "ship", "FS-001"]) == 0
+
+
+def test_plan_prompts_name_the_tool_by_absolute_path(repo: Path) -> None:  # FS-001.6.1
+    (parent,) = new(repo, "Parent")
+    a, b = new(repo, "A", "B", parent="FS-001")
+    for p in (parent, a, b):
+        fill(p)
+    out = st.cmd_plan(repo, "FS-001")
+    for cmd in ("claims", "claim FS-002", "release FS-002", "check", "ship FS-001"):
+        assert f"{TOOL} {cmd}" in out
+    integration = out[out.index("## Integration") :]
+    assert f"{TOOL} check" in integration and f"{TOOL} ship FS-001" in integration
