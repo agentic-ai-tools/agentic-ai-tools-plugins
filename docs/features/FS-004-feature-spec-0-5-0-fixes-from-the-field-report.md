@@ -4,7 +4,7 @@ title: "feature-spec 0.5.0: fixes from the field report"
 description: "Makes the feature-spec tool announce every push, branch, and file it touches, keep specs off the default branch, record repository settings, print portable commands, prove that each acceptance criterion has a test before shipping, and amend shipped specs with one command."
 tags: [feature-spec]
 x-fs-id: FS-004
-x-fs-status: draft
+x-fs-status: approved
 x-fs-repo: agentic-ai-tools-plugins
 x-fs-requirement: "ADR-029"
 x-fs-parent: ""
@@ -136,3 +136,4 @@ None.
 ## 10. Changelog
 
 - 2026-12-11: created.
+- 2026-12-11: approved.
