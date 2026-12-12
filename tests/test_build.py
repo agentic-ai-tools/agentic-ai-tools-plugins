@@ -181,3 +181,14 @@ def test_claude_validator_accepts_marketplace() -> None:
         ["claude", "plugin", "validate", str(ROOT)], capture_output=True, text=True
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_a_plugin_readme_ships_with_the_plugin(repo: Path) -> None:
+    # FS-006.6.1
+    write(repo / "src/demo/README.md", "# Demo guide\n\nSee [skills](skills/do-it/SKILL.md).\n")
+    files = build.build(repo)
+    assert (
+        files["plugins/demo/README.md"] == "# Demo guide\n\nSee [skills](skills/do-it/SKILL.md).\n"
+    )
+    (repo / "src/demo/README.md").unlink()
+    assert "plugins/demo/README.md" not in build.build(repo)

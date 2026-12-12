@@ -30,7 +30,9 @@ EVENTS = {
     "before-shell": ("PreToolUse", "Bash", "beforeShellExecution"),
     "stop": ("Stop", None, "stop"),
 }
-SOURCE_ENTRIES = {"plugin.yaml", "rules", "skills", "agents", "scripts", "hooks.yaml", "mcp.yaml"}
+SOURCE_ENTRIES = {
+    "plugin.yaml", "rules", "skills", "agents", "scripts", "hooks.yaml", "mcp.yaml", "README.md"
+}  # fmt: skip
 CLAUDE_ROOT = '"${CLAUDE_PLUGIN_ROOT}"'
 # Claude Code runs hooks in bash (Git Bash on Windows); stock macOS has python3 but no python.
 # Take the first that runs: Windows puts a Store alias named python3 on PATH that only fails.
@@ -190,6 +192,8 @@ def build_plugin(src: Path) -> tuple[dict, dict[str, str]]:
             raise BuildError(f"{agent}: needs name and description")
     copy_tree(src / "agents", "agents", out)
     copy_tree(src / "scripts", "scripts", out)
+    if (src / "README.md").exists():  # a guide for people; one copy serves both agents
+        out["README.md"] = (src / "README.md").read_text(encoding="utf-8")
     add_shared_scripts(src, out)
 
     always, scoped = build_rules(src, out)
