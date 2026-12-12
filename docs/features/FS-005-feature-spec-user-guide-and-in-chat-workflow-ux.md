@@ -4,7 +4,7 @@ title: "feature-spec user guide and in-chat workflow UX"
 description: "Lets a new user learn the feature-spec workflow from one guide with flow diagrams and a workspace layout, and move from a written spec to plan mode by answering in-chat questions instead of typing commands."
 tags: [feature-spec]
 x-fs-id: FS-005
-x-fs-status: approved
+x-fs-status: implemented
 x-fs-repo: agentic-ai-tools-plugins
 x-fs-requirement: "ADR-029"
 x-fs-parent: ""
@@ -81,3 +81,4 @@ None.
 
 - 2026-12-12: created.
 - 2026-12-12: approved.
+- 2026-12-12: implemented.

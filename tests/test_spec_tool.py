@@ -992,7 +992,10 @@ def test_every_plan_prompt_points_to_the_wave_completion_choices(repo: Path) -> 
         "- **FS-001.3.2** The service returns the thing.\n",
         "Held by the child specs.\n",
     )
-    parent.write_text(text.replace("Verifies FS-001.3.1 and FS-001.3.2.", "Verifies FS-002.3.1."))
+    parent.write_text(
+        text.replace("Verifies FS-001.3.1 and FS-001.3.2.", "Verifies FS-002.3.1."),
+        encoding="utf-8",
+    )
     assert st.check_all(repo) == []
     family, alone = st.cmd_plan(repo, "FS-001"), st.cmd_plan(repo, "FS-004")
     assert "## Wave 2" in family and "## Integration" in family

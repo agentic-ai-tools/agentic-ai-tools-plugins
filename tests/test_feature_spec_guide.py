@@ -7,6 +7,10 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.dont_write_bytecode = True  # keep src/ free of __pycache__
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src/feature-spec/scripts"))
+import spec_tool as st  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 GUIDE_PATH = ROOT / "src/feature-spec/README.md"
 GUIDE = GUIDE_PATH.read_text(encoding="utf-8") if GUIDE_PATH.exists() else ""
@@ -98,3 +102,16 @@ def test_links_are_public_and_examples_use_placeholders():
 # FS-006.6.8
 def test_root_readme_links_to_the_guide():
     assert "plugins/feature-spec/README.md" in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+# FS-005.6.2
+def test_guide_workspace_layout_works_from_a_worktree(tmp_path: Path) -> None:
+    for name in ("acme-api", "acme-design", "acme-contracts", "acme-api-fs-012"):
+        (tmp_path / name).mkdir()
+    (tmp_path / "acme-design/map.md").write_text("| `acme-api` | the API |\n", encoding="utf-8")
+    out = st.cmd_design(tmp_path / "acme-api-fs-012")
+    assert f"design: {tmp_path / 'acme-design'}" in out
+    assert f"context: {tmp_path / 'acme-contracts'}" in out
+    assert (
+        "repo: acme-api-fs-012" in out and "no mention of acme-api-fs-012" in out
+    )  # as the guide says

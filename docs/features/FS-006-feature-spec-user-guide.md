@@ -4,7 +4,7 @@ title: "feature-spec user guide"
 description: "Lets a new user learn the feature-spec workflow for one repository or several, and lay out a workspace that agents work well in, from a guide that ships with the plugin."
 tags: [feature-spec]
 x-fs-id: FS-006
-x-fs-status: approved
+x-fs-status: implemented
 x-fs-repo: agentic-ai-tools-plugins
 x-fs-requirement: "ADR-029"
 x-fs-parent: "FS-005"
@@ -98,3 +98,4 @@ None.
 
 - 2026-12-12: created.
 - 2026-12-12: approved.
+- 2026-12-12: implemented.

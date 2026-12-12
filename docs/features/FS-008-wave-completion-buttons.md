@@ -4,7 +4,7 @@ title: "Wave completion buttons"
 description: "Lets the user, once a spec of a wave is built, verify it against its acceptance criteria, run an installed code-review skill, and move to the next wave or ship, each with one click."
 tags: [feature-spec]
 x-fs-id: FS-008
-x-fs-status: approved
+x-fs-status: implemented
 x-fs-repo: agentic-ai-tools-plugins
 x-fs-requirement: "ADR-029"
 x-fs-parent: "FS-005"
@@ -106,3 +106,4 @@ None.
 
 - 2026-12-12: created.
 - 2026-12-12: approved.
+- 2026-12-12: implemented.

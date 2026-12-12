@@ -4,7 +4,7 @@ title: "In-chat review and plan buttons"
 description: "Lets the user review a finished spec in the editor, approve it or request changes with one click, and switch straight to plan mode with the generated prompt."
 tags: [feature-spec]
 x-fs-id: FS-007
-x-fs-status: approved
+x-fs-status: implemented
 x-fs-repo: agentic-ai-tools-plugins
 x-fs-requirement: "ADR-029"
 x-fs-parent: "FS-005"
@@ -102,3 +102,4 @@ None.
 
 - 2026-12-12: created.
 - 2026-12-12: approved.
+- 2026-12-12: implemented.
