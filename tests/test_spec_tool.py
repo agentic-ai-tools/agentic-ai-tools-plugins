@@ -695,27 +695,33 @@ def test_new_lists_every_file_it_changes(repo: Path) -> None:  # FS-004.6.3
     ],
 )
 def test_new_warns_about_markdown_linters(repo: Path, name: str, text: str, advice: str) -> None:
-    # FS-004.6.4
+    # FS-004.6.15
     (repo / name).write_text(text, encoding="utf-8")
     _, out = new_log(repo, "Thing")
     warnings = [line for line in out if line.startswith("warning:")]
     assert len(warnings) == 1 and name in warnings[0] and advice in warnings[0]
 
 
-def test_new_without_a_linter_config_does_not_warn(repo: Path) -> None:  # FS-004.6.4
+def test_new_without_a_linter_config_does_not_warn(repo: Path) -> None:  # FS-004.6.15
     (repo / "pyproject.toml").write_text("[tool.ruff]\n", encoding="utf-8")
+    (repo / ".markdownlintignore").write_text("vendor/\n", encoding="utf-8")
+    (repo / ".markdownlint.json").write_text(
+        '{"MD025": {"front_matter_title": ""}}', encoding="utf-8"
+    )  # already allows front matter
     _, out = new_log(repo, "Thing")
     assert not any(line.startswith("warning:") for line in out)
 
 
-def test_check_reindex_accepts_a_new_description(repo: Path) -> None:  # FS-004.6.5
+def test_check_reindex_accepts_a_new_description(repo: Path) -> None:  # FS-004.6.16
     (path,) = new(repo, "Thing")
     fill(path)
+    (repo / "docs/index.md").unlink()  # deleted on purpose; the hook must not bring it back
     text = path.read_text(encoding="utf-8")
     path.write_text(text.replace("Does it.", "Does more."), encoding="utf-8")
     assert st.cmd_check(repo, [str(path)], None)  # without --reindex the index is stale
     assert st.main(["--root", str(repo), "check", "--reindex", str(path)]) == 0
     assert "Does more." in (repo / "docs/features/index.md").read_text(encoding="utf-8")
+    assert not (repo / "docs/index.md").exists()
     hooks = (SRC / "feature-spec/hooks.yaml").read_text(encoding="utf-8")
     assert "spec_tool.py check --reindex" in hooks
 
@@ -782,7 +788,7 @@ def test_plan_prompts_name_the_tool_st_and_give_the_path_once(repo: Path) -> Non
     assert "FS-NNN.6.1" in out  # the test-naming convention
 
 
-def test_coverage_lists_criteria_without_a_test(repo: Path, capsys) -> None:  # FS-004.6.10
+def test_coverage_lists_criteria_without_a_test(repo: Path, capsys) -> None:  # FS-004.6.17
     (path,) = new(repo, "Thing")
     fill(path)
     text = path.read_text(encoding="utf-8").replace(
@@ -801,8 +807,22 @@ def test_coverage_lists_criteria_without_a_test(repo: Path, capsys) -> None:  # 
     assert st.main(["--root", str(repo), "coverage", "FS-001"]) == 1
     out = capsys.readouterr().out
     assert "missing FS-001.6.2" in out and "manual FS-001.6.3" in out
-    (repo / "tests/test_b.py").write_text("def test_two():  # FS-001.6.2\n", encoding="utf-8")
+    (repo / "src").mkdir()
+    (repo / "src/latest_api.py").write_text("# FS-001.6.2\n", encoding="utf-8")  # not a test
+    assert st.main(["--root", str(repo), "coverage", "FS-001"]) == 1
+    (repo / "src/App.spec.tsx").write_text("// FS-001.6.2\n", encoding="utf-8")  # untracked
     assert st.main(["--root", str(repo), "coverage", "FS-001"]) == 0
+
+
+def test_settings_with_wrong_value_types_are_refused(repo: Path) -> None:  # FS-004.6.18
+    new(repo, "Thing")
+    config = repo / "docs/features/spec-tool.json"
+    config.write_text('{"design": true}', encoding="utf-8")
+    with pytest.raises(st.ToolError, match='"design" must be a string'):
+        st.cmd_design(repo)
+    config.write_text('{"spec_dirs": "specs"}', encoding="utf-8")
+    with pytest.raises(st.ToolError, match='"spec_dirs" must be a list of folder names'):
+        st.cmd_index(repo)
 
 
 def test_ship_refuses_until_every_criterion_has_a_test(repo: Path) -> None:  # FS-004.6.11

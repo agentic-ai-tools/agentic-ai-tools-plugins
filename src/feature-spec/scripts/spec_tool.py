@@ -35,6 +35,8 @@ CLAIMS = f"{REF_NS}/claims"
 MAX_TRIES = 20
 UNION_ATTR = "docs/features/**/index.md merge=union"
 CONFIG = FEATURES / "spec-tool.json"
+# a path part that is a test: tests/, test_x.py, x_test.go, App.spec.tsx; not latest_api.py
+TEST_PART = re.compile(r"(?i)(^|[._-])(tests?|spec)([._-]|$)|^__tests__$")
 NOTES = {
     ".gitattributes": "union merge keeps both branches' index lines",
     "docs/index.md": "lists the repository's OKF documents",
@@ -311,12 +313,17 @@ def lint_warnings(root: Path) -> list[str]:
     front = "the documents spec_tool.py writes start with YAML front matter"
     pym = "enable extensions.front-matter.enabled"
     mdl = 'set MD025 front_matter_title to ""'
-    found = [(p.name, mdl) for p in sorted(root.glob(".markdownlint*"))]
-    found += [(p.name, pym) for p in sorted(root.glob(".pymarkdown*"))]
+    found = [(p, mdl) for p in sorted(root.glob(".markdownlint*")) if not p.name.endswith("ignore")]
+    found += [(p, pym) for p in sorted(root.glob(".pymarkdown*"))]
     pyproject = root / "pyproject.toml"
     if pyproject.exists() and "[tool.pymarkdown]" in pyproject.read_text(encoding="utf-8"):
-        found.append(("pyproject.toml", pym))
-    return [f"warning: {name} configures a markdown linter; {front}: {fix}" for name, fix in found]
+        found.append((pyproject, pym))
+    out = []
+    for path, fix in found:
+        text = path.read_text(encoding="utf-8", errors="ignore") if path.is_file() else ""
+        if "front_matter_title" not in text and "front-matter" not in text:  # not already set
+            out.append(f"warning: {path.name} configures a markdown linter; {front}: {fix}")
+    return out
 
 
 def read_prompt(prompt_file: Path) -> str:
@@ -395,8 +402,11 @@ def index_line(name: str, label: str, description: str) -> str:
     return f"* [{label.replace('[', '(').replace(']', ')')}]({name}) - {description}"
 
 
-def cmd_reindex(root: Path) -> list[Path]:
-    """Rewrite the indexes; return the files whose content changed."""
+def cmd_reindex(root: Path, docs: bool = True) -> list[Path]:
+    """Rewrite the indexes; return the files whose content changed.
+
+    docs=False leaves docs/index.md alone, so the edit hook never recreates a deleted one.
+    """
     specs, _ = load_specs(root)
     changed: list[Path] = []
     lines = [
@@ -430,6 +440,8 @@ def cmd_reindex(root: Path) -> list[Path]:
         "Feature specifications",
         "Feature specifications for this repository, with citable item IDs.",
     )
+    if not docs:
+        return changed
     if not docs_index.exists():
         lines = []
         for doc in sorted((root / "docs").glob("*.md")):
@@ -658,7 +670,7 @@ def root_of(path: Path) -> Path | None:
 def cmd_check(root: Path, paths: list[str], base: str | None, reindex: bool = False) -> list[str]:
     if not paths:
         if reindex:
-            cmd_reindex(root)
+            cmd_reindex(root, docs=False)
         return check_all(root, base)
     problems = []
     for raw in paths:
@@ -666,7 +678,7 @@ def cmd_check(root: Path, paths: list[str], base: str | None, reindex: bool = Fa
         if froot is None:
             continue  # not a spec; the edit hook stays quiet
         if reindex:  # the edit hook: a changed description updates the index, not a refusal
-            cmd_reindex(froot)
+            cmd_reindex(froot, docs=False)
         rel = Path(raw).resolve().relative_to(froot.resolve()).as_posix()
         problems += [p for p in check_all(froot, base) if p.startswith(rel + ":")]
     return problems
@@ -787,6 +799,11 @@ def load_config(root: Path) -> dict:
         raise ToolError(f"{CONFIG.as_posix()} is not valid JSON: {exc}") from exc
     if not isinstance(config, dict):
         raise ToolError(f"{CONFIG.as_posix()} must hold a JSON object")
+    if not isinstance(config.get("design", ""), str):
+        raise ToolError(f'{CONFIG.as_posix()}: "design" must be a string: "none" or a path')
+    dirs = config.get("spec_dirs", [])
+    if not isinstance(dirs, list) or not all(isinstance(d, str) for d in dirs):
+        raise ToolError(f'{CONFIG.as_posix()}: "spec_dirs" must be a list of folder names')
     return config
 
 
@@ -1106,7 +1123,7 @@ def cmd_coverage(root: Path, sid: str) -> tuple[list[str], list[str]]:
     corpus = []
     for rel in sorted(set(res.stdout.split("\0")) - {""}):
         parts = Path(rel).parts
-        if parts[0] == "docs" or not any("test" in part.lower() for part in parts):
+        if parts[0] == "docs" or not any(TEST_PART.search(part) for part in parts):
             continue
         try:
             corpus.append((root / rel).read_text(encoding="utf-8", errors="ignore"))
