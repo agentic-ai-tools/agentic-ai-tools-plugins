@@ -11,10 +11,18 @@ Run `ST plan FS-NNN` from the repository root, and show the user its output unch
 
 - If it refuses because the spec or a child is not approved, or because the check fails, report that. Offer to finish the spec with the `write-spec` skill, which approves it with `ST approve FS-NNN` once the user says so. Do not plan around it.
 - If it starts with a WARNING that the spec files differ from `origin/main`, tell the user to merge the spec pull request before starting sessions from `main`. A session started from `main` would not find the files.
-- Each prompt is meant for a fresh session in native plan mode: `/plan` or Shift+Tab in Claude Code, Plan mode in Cursor.
+- Each prompt is meant for a fresh session in native plan mode: `/plan` or Shift+Tab in Claude Code, Plan mode in Cursor. `Plan now` (below) plans the chosen spec in this session instead.
 - Specs in the same wave do not depend on each other. But if the wave lists **shared files**, building them in parallel will conflict. Offer to build those one after another, each branch based on the one before, or ask the user for a merge order. Otherwise, offer parallel sessions or worktrees. Start a wave only once the waves before it are planned.
 - If an **external prerequisite** such as `acme-contracts@v0.1.0` is listed, check that it is released before wave 1 starts.
-- If the user asks you to plan one of them in this session, enter plan mode and use that spec's prompt as the request.
+- After showing the output for an approved spec, ask one question with the choices `Plan now` and `Later`, and handle the answer as in **After approval**. If the user asks in their own words to plan one of them in this session, that is `Plan now`.
+
+## After approval
+
+The `write-spec` skill hands over here once a spec is approved, with the answer to `Plan now`, `Show plan prompts`, or `Later`. Ask each question with AskUserQuestion, or the agent's own multiple-choice question tool, where it exists, and otherwise in text with the choices as the replies.
+
+- **`Plan now`.** Run `ST plan <top ID>`. When wave 1 holds one spec, take its prompt. When it holds two to four, ask which to plan, one choice per spec. When it holds more than four, offer the first three by ID and `Show plan prompts`. Then enter plan mode with the agent's mode-switch tool (EnterPlanMode in Claude Code) and plan with that prompt as the request. Where the agent has no such tool, show the prompt in one fenced block and tell the user to switch to plan mode (Shift+Tab or `/plan` in Claude Code, Plan mode in Cursor) and paste it.
+- **`Show plan prompts`.** Show the output of `ST plan <top ID>` unchanged, as above.
+- **`Later`.** Print the line to resume with, `/feature-spec:plan-spec <top ID>` in Claude Code or "plan <top ID>" in any agent, and the current branch, which a later session must check out until the spec pull request merges.
 
 ## Design gaps and decisions
 

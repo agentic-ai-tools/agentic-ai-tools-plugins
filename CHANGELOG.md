@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `feature-spec` 0.6.0 (FS-007): in-chat review and plan buttons. Once a spec is reviewed and checked, `write-spec` opens `docs/features/index.md` and the spec in the editor and asks `Approve` or `Request changes`. After approval it asks `Plan now`, `Show plan prompts`, or `Later`. `Plan now` enters plan mode with the spec's plan prompt, or shows the prompt to paste where the agent cannot switch modes. `plan-spec` asks the same after showing the prompts.
 - `feature-spec` 0.5.2 (audit fixes): `approve` and `ship` change a quoted `x-fs-status` instead of only logging the change. A stray `FS-*.md` file or a malformed `x-fs-id` is reported by `check` and no longer crashes the edit hook, `reindex`, `index`, or `plan`. `deprecate` checks every item before writing any marker, and ignores a repeated item. `check` reports an item ID with only two parts, and `add` reports a missing section heading. Checking a criterion no longer rebuilds every ID. `check` reports an `x-fs-parent` loop, so `plan` refuses instead of crashing. A description with a line break matches its index line. Links with `%20` find their file. A title holding `{repo}` or another template placeholder is kept as written. README: Cursor Python hooks need a `python` on `PATH`.
 - `okf-design` 0.2.1: `check_okf.py` decodes `%20` and other percent escapes in links.
 - `org-core` 0.2.1: `check_threat_model.py` keeps an escaped `\|` inside its table cell.
