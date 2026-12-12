@@ -23,6 +23,7 @@ import secrets
 import subprocess
 import sys
 import time
+import urllib.parse
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -193,7 +194,9 @@ def spec_of(ref: str) -> str:
 
 
 def number(spec_id: str) -> int:
-    return int(spec_id.split("-")[1])
+    """0 for a name with no number, such as a stray FS-notes.md; check reports it."""
+    m = re.search(r"\d+", spec_id)
+    return int(m.group()) if m else 0
 
 
 # ---------- git ----------
@@ -381,9 +384,7 @@ def cmd_new(
             "created": created,
             "prompt_id": spec_id if prompt else root_spec(parent, specs),
         }
-        text = template
-        for key, value in values.items():
-            text = text.replace("{" + key + "}", value)
+        text = re.sub(r"\{(\w+)\}", lambda m, v=values: v.get(m[1], m[0]), template)
         write(root / FEATURES / name, text)
         changed.append(root / FEATURES / name)
         if prompt:
@@ -401,7 +402,11 @@ def cmd_new(
 
 
 def index_line(name: str, label: str, description: str) -> str:
-    return f"* [{label.replace('[', '(').replace(']', ')')}]({name}) - {description}"
+    return f"* [{label.replace('[', '(').replace(']', ')')}]({name}) - {one_line(description)}"
+
+
+def one_line(text: object) -> str:
+    return " ".join(str(text).split())
 
 
 def cmd_reindex(root: Path, docs: bool = True) -> list[Path]:
@@ -478,7 +483,7 @@ def check_links(rel: str, path: Path, body: str) -> list[str]:
         for target in LINK.findall(line):
             if re.match(r"^([a-z][a-z0-9+.-]*:|#)", target):
                 continue
-            if not (path.parent / target.split("#")[0]).exists():
+            if not (path.parent / urllib.parse.unquote(target.split("#")[0])).exists():
                 problems.append(f"{rel}: broken link {target}")
     return problems
 
@@ -494,7 +499,7 @@ def check_okf(
             p.append(f"{rel}: missing {key}")
     if path.name not in index:
         p.append(f"{rel}: not listed in its index.md; run spec_tool.py reindex")
-    elif index[path.name] != meta.get("description"):
+    elif index[path.name] != one_line(meta.get("description") or ""):
         p.append(f"{rel}: index description differs from frontmatter; run spec_tool.py reindex")
     return p + check_links(rel, path, body)
 
@@ -514,11 +519,14 @@ def check_spec(s: Spec, specs: dict[str, Spec], root: Path, index: dict[str, str
     p += [f"{rel}: item {i} appears more than once" for i in s.dup_items]
     for item in s.items.values():
         parts = item.id.split(".")
-        if parts[0] != sid or parts[1] != str(item.section):
+        if len(parts) < 3:
+            p.append(f"{rel}: item {item.id} needs the form {sid}.{item.section}.<n>")
+        elif parts[0] != sid or parts[1] != str(item.section):
             p.append(f"{rel}: item {item.id} must start with {sid}.{item.section}.")
-    for key in ("x-fs-parent",):
-        if meta.get(key) and meta[key] not in specs:
-            p.append(f"{rel}: {key} {meta[key]} does not exist")
+    if meta.get("x-fs-parent") and meta["x-fs-parent"] not in specs:
+        p.append(f"{rel}: x-fs-parent {meta['x-fs-parent']} does not exist")
+    if is_under(sid, sid, specs):
+        p.append(f"{rel}: x-fs-parent forms a loop")
     for dep in meta.get("x-fs-depends-on") or []:
         if "@" not in dep and dep not in specs:  # repo@version is an external prerequisite
             p.append(f"{rel}: depends on {dep}, which does not exist")
@@ -571,11 +579,11 @@ def known_ids(specs: dict[str, Spec]) -> set[str]:
 
 def cited_requirements(text: str, sid: str, specs: dict[str, Spec]) -> set[str]:
     """Requirements of sid or its descendants that text cites; a parent may verify a child's."""
-    known = known_ids(specs)
     return {
         r
         for r in REF.findall(text)
-        if re.fullmatch(rf"FS-\d+\.{REQ}\.\d+", r) and r in known
+        if re.fullmatch(rf"FS-\d+\.{REQ}\.\d+", r)
+        and spec_of(r) in specs and r in specs[spec_of(r)].items
         and (spec_of(r) == sid or is_under(spec_of(r), sid, specs))
     }  # fmt: skip
 
@@ -697,7 +705,7 @@ def cmd_deprecate(root: Path, new: str, olds: list[str]) -> list[str]:
     owner = specs.get(spec_of(new))
     if not owner or new not in owner.items:
         raise ToolError(f"{new} does not exist")
-    today = dt.date.today().isoformat()
+    olds = list(dict.fromkeys(olds))
     for old in olds:
         target = specs.get(spec_of(old))
         if not target or old not in target.items:
@@ -706,6 +714,9 @@ def cmd_deprecate(root: Path, new: str, olds: list[str]) -> list[str]:
             raise ToolError(f"{old} cannot deprecate itself")
         if target.items[old].deprecated_by:
             raise ToolError(f"{old} is already deprecated by {target.items[old].deprecated_by}")
+    today = dt.date.today().isoformat()
+    for old in olds:
+        target = specs[spec_of(old)]
         lines = target.path.read_text(encoding="utf-8").splitlines()
         at = next(i for i, ln in enumerate(lines) if (m := ITEM.match(ln)) and m.group(1) == old)
         at += 1
@@ -745,10 +756,14 @@ def cmd_add(root: Path, sid: str, section: int, text: str) -> str:
         raise ToolError("the item text must not hold a line break")
     if section == CRIT and not cited_requirements(text, sid, specs):
         raise ToolError(f"a criterion cites no requirement of {sid} or its descendants")
-    used = [int(i.split(".")[2]) for i in s.items if s.items[i].section == section]
+    used = [
+        int(i.split(".")[2]) for i in s.items if s.items[i].section == section and i.count(".") > 1
+    ]
     new_id = f"{sid}.{section}.{max(used, default=0) + 1}"
     lines = s.path.read_text(encoding="utf-8").splitlines()
-    start = next(i for i, ln in enumerate(lines) if ln.startswith(f"## {section}. "))
+    start = next((i for i, ln in enumerate(lines) if ln.startswith(f"## {section}. ")), None)
+    if start is None:
+        raise ToolError(f"{sid} has no '## {section}.' heading")
     end = next((i for i in range(start + 1, len(lines)) if HEADING.match(lines[i])), len(lines))
     at = start + 1
     for i in range(start + 1, end):
@@ -786,7 +801,13 @@ def cmd_approve(root: Path, sid: str) -> list[str]:
     today = dt.date.today().isoformat()
     for x in family:
         text = specs[x].path.read_text(encoding="utf-8")
-        text = re.sub(r"^x-fs-status: draft$", "x-fs-status: approved", text, count=1, flags=re.M)
+        text = re.sub(
+            r"^x-fs-status:[ \t]*[\"']?draft[\"']?[ \t]*$",
+            "x-fs-status: approved",
+            text,
+            count=1,
+            flags=re.M,
+        )
         write(specs[x].path, text.rstrip("\n") + f"\n- {today}: approved.\n")
     return family
 
@@ -1100,7 +1121,11 @@ def cmd_ship(root: Path, sid: str) -> list[str]:
     for x in family:
         text = specs[x].path.read_text(encoding="utf-8")
         text = re.sub(
-            r"^x-fs-status: approved$", "x-fs-status: implemented", text, count=1, flags=re.M
+            r"^x-fs-status:[ \t]*[\"']?approved[\"']?[ \t]*$",
+            "x-fs-status: implemented",
+            text,
+            count=1,
+            flags=re.M,
         )
         write(specs[x].path, text.rstrip("\n") + f"\n- {today}: implemented.\n")
     res = git(root, "ls-remote", "origin", f"{CLAIMS}/*")

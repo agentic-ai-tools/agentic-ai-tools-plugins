@@ -75,7 +75,8 @@ def table(text: str) -> tuple[str, list[list[str]]]:
     lines = [ln.strip() for ln in text.splitlines() if ln.strip().startswith("|")]
     if len(lines) < 2:
         return "", []
-    cells = [[c.strip() for c in ln.strip("|").split("|")] for ln in lines]
+    # a \| inside a cell is text, not a column break
+    cells = [[c.strip() for c in re.split(r"(?<!\\)\|", ln.strip("|"))] for ln in lines]
     return " | ".join(cells[0]), [row for row in cells[2:]]
 
 

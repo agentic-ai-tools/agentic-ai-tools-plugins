@@ -43,3 +43,9 @@ def test_json_escapes_and_nested_fences(tmp_path: Path) -> None:
     head = '---\ntype: Flow\ntitle: "A"\ndescription: "Caf\\u00e9 \\"fast\\" path."\n---\n'
     write(tmp_path / "g/a.md", head + body)
     assert check_okf.check(tmp_path) == []
+
+
+def test_percent_encoded_link_finds_its_file(tmp_path: Path) -> None:
+    write(tmp_path / "g/my file.md", "# F\n")
+    write(tmp_path / "g/c.md", "[f](my%20file.md)\n")
+    assert check_okf.check(tmp_path) == []

@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "feature-spec",
-      "version": "0.5.1",
+      "version": "0.5.2",
       "description": "Feature specifications as OKF concepts: write a spec from a prompt with design-repo context, citable item IDs allocated safely across machines, consistency review with deprecation of contradicted items, decomposition into parallel child specs, approval and item insertion by script, plan-mode prompts, and shared work claims on origin so parallel agents see each other's work. A hook checks edited specs.",
       "source": "./plugins/feature-spec"
     },
@@ -21,13 +21,13 @@
     },
     {
       "name": "okf-design",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "description": "Open Knowledge Format v0.3 design bundles: reading from indexes, authoring concepts, and a skill that checks frontmatter, index descriptions, and links.",
       "source": "./plugins/okf-design"
     },
     {
       "name": "org-core",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "description": "Organization rules for every Agentic AI Tools repository: branching, pull requests, TDD, lint before commit, commit attribution, secrets, the security and reliability baselines, and skills for threat models and runbooks.",
       "source": "./plugins/org-core"
     },

@@ -904,3 +904,77 @@ def test_new_reads_the_prompt_from_stdin(repo: Path, monkeypatch) -> None:  # FS
     assert st.main(["--root", str(repo), "new", "--title", "T", "--prompt-file", "-"]) == 0
     log = (repo / "docs/features/prompts/FS-001.md").read_text(encoding="utf-8")
     assert prompt.rstrip() in log
+
+
+def test_approve_and_ship_change_a_quoted_status(repo: Path) -> None:
+    (path,) = new(repo, "Thing")
+    fill(path, status='"draft"')
+    st.cmd_approve(repo, "FS-001")
+    assert st.load_specs(repo)[0]["FS-001"].meta["x-fs-status"] == "approved"
+    path.write_text(path.read_text(encoding="utf-8").replace(
+        "x-fs-status: approved", "x-fs-status: 'approved'"), encoding="utf-8")  # fmt: skip
+    (repo / "tests").mkdir()
+    (repo / "tests/test_x.py").write_text("# FS-001.6.1\n", encoding="utf-8")
+    st.cmd_ship(repo, "FS-001")
+    assert st.load_specs(repo)[0]["FS-001"].meta["x-fs-status"] == "implemented"
+
+
+def test_a_stray_fs_file_is_reported_not_a_crash(repo: Path) -> None:
+    (path,) = new(repo, "Thing")
+    fill(path)
+    (repo / "docs/features/FS-notes.md").write_text("# notes\n", encoding="utf-8")
+    assert st.cmd_check(repo, [str(path)], None, reindex=True) == []
+    assert any(p.startswith("docs/features/FS-notes.md: x-fs-id") for p in st.check_all(repo))
+    assert "FS-001" in st.cmd_index(repo)
+
+
+def test_deprecate_writes_nothing_when_one_item_is_missing(repo: Path) -> None:
+    a, b = new(repo, "A", "B")
+    fill(a)
+    fill(b)
+    before = a.read_text(encoding="utf-8")
+    with pytest.raises(st.ToolError, match="FS-001.3.9 does not exist"):
+        st.cmd_deprecate(repo, "FS-002.3.1", ["FS-001.3.1", "FS-001.3.9"])
+    assert a.read_text(encoding="utf-8") == before
+    st.cmd_deprecate(repo, "FS-002.3.1", ["FS-001.3.1", "FS-001.3.1"])
+    assert a.read_text(encoding="utf-8").count("Deprecated by") == 1
+
+
+def test_a_two_part_item_id_is_reported_and_add_skips_it(repo: Path) -> None:
+    (path,) = new(repo, "Thing")
+    fill(path)
+    path.write_text(path.read_text(encoding="utf-8").replace(
+        "- **FS-001.3.2**", "- **FS-001.3**"), encoding="utf-8")  # fmt: skip
+    assert any("item FS-001.3 needs the form FS-001.3.<n>" in p for p in st.check_all(repo))
+    assert st.cmd_add(repo, "FS-001", 3, "New requirement.") == "FS-001.3.2"
+
+
+def test_a_parent_loop_is_reported_and_plan_refuses(repo: Path) -> None:
+    a, b = new(repo, "A", "B")
+    fill(a)
+    fill(b)
+    for p, parent in ((a, "FS-002"), (b, "FS-001")):
+        p.write_text(p.read_text(encoding="utf-8").replace(
+            'x-fs-parent: ""', f'x-fs-parent: "{parent}"'), encoding="utf-8")  # fmt: skip
+    assert any("x-fs-parent forms a loop" in p for p in st.check_all(repo))
+    with pytest.raises(st.ToolError, match="forms a loop"):
+        st.cmd_plan(repo, "FS-001")
+
+
+def test_a_multiline_description_matches_its_index_line(repo: Path) -> None:
+    (path,) = new(repo, "Thing")
+    fill(path)
+    path.write_text(path.read_text(encoding="utf-8").replace(
+        'description: "Does it."', 'description: "Does\\nit."'), encoding="utf-8")  # fmt: skip
+    st.cmd_reindex(repo)
+    assert st.check_all(repo) == []
+
+
+def test_percent_encoded_link_and_placeholder_in_title(repo: Path) -> None:
+    (path,) = new(repo, "Support {repo} names")
+    assert "# FS-001 Support {repo} names" in path.read_text(encoding="utf-8")
+    fill(path)
+    (repo / "docs/features/my file.md").write_text("x", encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8").replace(
+        "Customers need it.", "See [f](my%20file.md)."), encoding="utf-8")  # fmt: skip
+    assert st.check_all(repo) == []

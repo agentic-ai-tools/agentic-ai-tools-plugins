@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import urllib.parse
 from pathlib import Path
 
 TYPES = {"Overview", "Lifecycle Stage", "Capability", "Decision", "Reference", "Flow"}
@@ -80,7 +81,7 @@ def check(root: Path) -> list[str]:
             for target in LINK.findall(line):
                 if re.match(r"^([a-z][a-z0-9+.-]*:|#)", target):
                     continue
-                if not (path.parent / target.split("#")[0]).exists():
+                if not (path.parent / urllib.parse.unquote(target.split("#")[0])).exists():
                     problems.append(f"{rel}: broken link {target}")
     return problems
 

@@ -17,6 +17,8 @@ This repository is public. Anyone can install these plugins. Some plugins (`org-
 
 Hooks run commands on your machine when the agent edits files. Every hook runs only a local formatter, linter, or checker (`ruff`, `oxlint`, `terraform fmt`, the `feature-spec` checker), makes no network call, and reads no secret. The `feature-spec` skill `write-spec` (not its hook) pushes a ref under `refs/feature-specs/` to `origin` to reserve each spec ID, and `spec_tool.py claim`, `release`, and `ship` push and delete refs under `refs/feature-specs/claims/` to share in-flight work between agents. Its source is in `src/<plugin>/scripts/`, or `src/_shared/scripts/` for a script several plugins use. Read it before you install.
 
+The Python hooks (`python-service`, `terraform-infra`, `feature-spec`) need Python 3. In Claude Code they use the first of `python3` and `python` that runs. In Cursor they run `python`, because no one command picks between them in both `sh` and PowerShell. Stock macOS has only `python3`, so on macOS with Cursor put a `python` on `PATH`, for example Homebrew's `$(brew --prefix python)/libexec/bin`. Without it, those hooks do not run.
+
 ## Plugins
 
 | Plugin | For | Contains |
