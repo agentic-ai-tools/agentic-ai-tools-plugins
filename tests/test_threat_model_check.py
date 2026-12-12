@@ -83,3 +83,8 @@ def test_cli_exit_codes(tmp_path: Path) -> None:
     bad.write_text(TEMPLATE.replace("## Review", "## Notes"), encoding="utf-8")
     assert check_threat_model.main([str(good)]) == 0
     assert check_threat_model.main([str(bad)]) == 1
+
+
+def test_escaped_pipe_stays_inside_its_cell() -> None:
+    text = TEMPLATE.replace("A forged token is accepted", r"A forged token a\|b is accepted")
+    assert check(text) == []

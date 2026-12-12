@@ -23,6 +23,7 @@ import secrets
 import subprocess
 import sys
 import time
+import urllib.parse
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -35,6 +36,10 @@ CLAIMS = f"{REF_NS}/claims"
 MAX_TRIES = 20
 UNION_ATTR = "docs/features/**/index.md merge=union"
 CONFIG = FEATURES / "spec-tool.json"
+# a path part that is a test: tests/, test_x.py, x_test.go, App.spec.tsx; not latest_api.py
+# a test names its criterion in a comment; a fixture string such as "FS-001.6.1" does not count
+COMMENT = r"(?:#|//|--|/\*)"
+TEST_PART = re.compile(r"(?i)(^|[._-])(tests?|spec)([._-]|$)|^__tests__$")
 NOTES = {
     ".gitattributes": "union merge keeps both branches' index lines",
     "docs/index.md": "lists the repository's OKF documents",
@@ -189,7 +194,9 @@ def spec_of(ref: str) -> str:
 
 
 def number(spec_id: str) -> int:
-    return int(spec_id.split("-")[1])
+    """0 for a name with no number, such as a stray FS-notes.md; check reports it."""
+    m = re.search(r"\d+", spec_id)
+    return int(m.group()) if m else 0
 
 
 # ---------- git ----------
@@ -311,12 +318,17 @@ def lint_warnings(root: Path) -> list[str]:
     front = "the documents spec_tool.py writes start with YAML front matter"
     pym = "enable extensions.front-matter.enabled"
     mdl = 'set MD025 front_matter_title to ""'
-    found = [(p.name, mdl) for p in sorted(root.glob(".markdownlint*"))]
-    found += [(p.name, pym) for p in sorted(root.glob(".pymarkdown*"))]
+    found = [(p, mdl) for p in sorted(root.glob(".markdownlint*")) if not p.name.endswith("ignore")]
+    found += [(p, pym) for p in sorted(root.glob(".pymarkdown*"))]
     pyproject = root / "pyproject.toml"
     if pyproject.exists() and "[tool.pymarkdown]" in pyproject.read_text(encoding="utf-8"):
-        found.append(("pyproject.toml", pym))
-    return [f"warning: {name} configures a markdown linter; {front}: {fix}" for name, fix in found]
+        found.append((pyproject, pym))
+    out = []
+    for path, fix in found:
+        text = path.read_text(encoding="utf-8", errors="ignore") if path.is_file() else ""
+        if "front_matter_title" not in text and "front-matter" not in text:  # not already set
+            out.append(f"warning: {path.name} configures a markdown linter; {front}: {fix}")
+    return out
 
 
 def read_prompt(prompt_file: Path) -> str:
@@ -372,9 +384,7 @@ def cmd_new(
             "created": created,
             "prompt_id": spec_id if prompt else root_spec(parent, specs),
         }
-        text = template
-        for key, value in values.items():
-            text = text.replace("{" + key + "}", value)
+        text = re.sub(r"\{(\w+)\}", lambda m, v=values: v.get(m[1], m[0]), template)
         write(root / FEATURES / name, text)
         changed.append(root / FEATURES / name)
         if prompt:
@@ -392,11 +402,18 @@ def cmd_new(
 
 
 def index_line(name: str, label: str, description: str) -> str:
-    return f"* [{label.replace('[', '(').replace(']', ')')}]({name}) - {description}"
+    return f"* [{label.replace('[', '(').replace(']', ')')}]({name}) - {one_line(description)}"
 
 
-def cmd_reindex(root: Path) -> list[Path]:
-    """Rewrite the indexes; return the files whose content changed."""
+def one_line(text: object) -> str:
+    return " ".join(str(text).split())
+
+
+def cmd_reindex(root: Path, docs: bool = True) -> list[Path]:
+    """Rewrite the indexes; return the files whose content changed.
+
+    docs=False leaves docs/index.md alone, so the edit hook never recreates a deleted one.
+    """
     specs, _ = load_specs(root)
     changed: list[Path] = []
     lines = [
@@ -430,6 +447,8 @@ def cmd_reindex(root: Path) -> list[Path]:
         "Feature specifications",
         "Feature specifications for this repository, with citable item IDs.",
     )
+    if not docs:
+        return changed
     if not docs_index.exists():
         lines = []
         for doc in sorted((root / "docs").glob("*.md")):
@@ -464,7 +483,7 @@ def check_links(rel: str, path: Path, body: str) -> list[str]:
         for target in LINK.findall(line):
             if re.match(r"^([a-z][a-z0-9+.-]*:|#)", target):
                 continue
-            if not (path.parent / target.split("#")[0]).exists():
+            if not (path.parent / urllib.parse.unquote(target.split("#")[0])).exists():
                 problems.append(f"{rel}: broken link {target}")
     return problems
 
@@ -480,7 +499,7 @@ def check_okf(
             p.append(f"{rel}: missing {key}")
     if path.name not in index:
         p.append(f"{rel}: not listed in its index.md; run spec_tool.py reindex")
-    elif index[path.name] != meta.get("description"):
+    elif index[path.name] != one_line(meta.get("description") or ""):
         p.append(f"{rel}: index description differs from frontmatter; run spec_tool.py reindex")
     return p + check_links(rel, path, body)
 
@@ -500,11 +519,14 @@ def check_spec(s: Spec, specs: dict[str, Spec], root: Path, index: dict[str, str
     p += [f"{rel}: item {i} appears more than once" for i in s.dup_items]
     for item in s.items.values():
         parts = item.id.split(".")
-        if parts[0] != sid or parts[1] != str(item.section):
+        if len(parts) < 3:
+            p.append(f"{rel}: item {item.id} needs the form {sid}.{item.section}.<n>")
+        elif parts[0] != sid or parts[1] != str(item.section):
             p.append(f"{rel}: item {item.id} must start with {sid}.{item.section}.")
-    for key in ("x-fs-parent",):
-        if meta.get(key) and meta[key] not in specs:
-            p.append(f"{rel}: {key} {meta[key]} does not exist")
+    if meta.get("x-fs-parent") and meta["x-fs-parent"] not in specs:
+        p.append(f"{rel}: x-fs-parent {meta['x-fs-parent']} does not exist")
+    if is_under(sid, sid, specs):
+        p.append(f"{rel}: x-fs-parent forms a loop")
     for dep in meta.get("x-fs-depends-on") or []:
         if "@" not in dep and dep not in specs:  # repo@version is an external prerequisite
             p.append(f"{rel}: depends on {dep}, which does not exist")
@@ -557,11 +579,11 @@ def known_ids(specs: dict[str, Spec]) -> set[str]:
 
 def cited_requirements(text: str, sid: str, specs: dict[str, Spec]) -> set[str]:
     """Requirements of sid or its descendants that text cites; a parent may verify a child's."""
-    known = known_ids(specs)
     return {
         r
         for r in REF.findall(text)
-        if re.fullmatch(rf"FS-\d+\.{REQ}\.\d+", r) and r in known
+        if re.fullmatch(rf"FS-\d+\.{REQ}\.\d+", r)
+        and spec_of(r) in specs and r in specs[spec_of(r)].items
         and (spec_of(r) == sid or is_under(spec_of(r), sid, specs))
     }  # fmt: skip
 
@@ -658,7 +680,7 @@ def root_of(path: Path) -> Path | None:
 def cmd_check(root: Path, paths: list[str], base: str | None, reindex: bool = False) -> list[str]:
     if not paths:
         if reindex:
-            cmd_reindex(root)
+            cmd_reindex(root, docs=False)
         return check_all(root, base)
     problems = []
     for raw in paths:
@@ -666,7 +688,7 @@ def cmd_check(root: Path, paths: list[str], base: str | None, reindex: bool = Fa
         if froot is None:
             continue  # not a spec; the edit hook stays quiet
         if reindex:  # the edit hook: a changed description updates the index, not a refusal
-            cmd_reindex(froot)
+            cmd_reindex(froot, docs=False)
         rel = Path(raw).resolve().relative_to(froot.resolve()).as_posix()
         problems += [p for p in check_all(froot, base) if p.startswith(rel + ":")]
     return problems
@@ -683,7 +705,7 @@ def cmd_deprecate(root: Path, new: str, olds: list[str]) -> list[str]:
     owner = specs.get(spec_of(new))
     if not owner or new not in owner.items:
         raise ToolError(f"{new} does not exist")
-    today = dt.date.today().isoformat()
+    olds = list(dict.fromkeys(olds))
     for old in olds:
         target = specs.get(spec_of(old))
         if not target or old not in target.items:
@@ -692,6 +714,9 @@ def cmd_deprecate(root: Path, new: str, olds: list[str]) -> list[str]:
             raise ToolError(f"{old} cannot deprecate itself")
         if target.items[old].deprecated_by:
             raise ToolError(f"{old} is already deprecated by {target.items[old].deprecated_by}")
+    today = dt.date.today().isoformat()
+    for old in olds:
+        target = specs[spec_of(old)]
         lines = target.path.read_text(encoding="utf-8").splitlines()
         at = next(i for i, ln in enumerate(lines) if (m := ITEM.match(ln)) and m.group(1) == old)
         at += 1
@@ -731,10 +756,14 @@ def cmd_add(root: Path, sid: str, section: int, text: str) -> str:
         raise ToolError("the item text must not hold a line break")
     if section == CRIT and not cited_requirements(text, sid, specs):
         raise ToolError(f"a criterion cites no requirement of {sid} or its descendants")
-    used = [int(i.split(".")[2]) for i in s.items if s.items[i].section == section]
+    used = [
+        int(i.split(".")[2]) for i in s.items if s.items[i].section == section and i.count(".") > 1
+    ]
     new_id = f"{sid}.{section}.{max(used, default=0) + 1}"
     lines = s.path.read_text(encoding="utf-8").splitlines()
-    start = next(i for i, ln in enumerate(lines) if ln.startswith(f"## {section}. "))
+    start = next((i for i, ln in enumerate(lines) if ln.startswith(f"## {section}. ")), None)
+    if start is None:
+        raise ToolError(f"{sid} has no '## {section}.' heading")
     end = next((i for i in range(start + 1, len(lines)) if HEADING.match(lines[i])), len(lines))
     at = start + 1
     for i in range(start + 1, end):
@@ -772,7 +801,13 @@ def cmd_approve(root: Path, sid: str) -> list[str]:
     today = dt.date.today().isoformat()
     for x in family:
         text = specs[x].path.read_text(encoding="utf-8")
-        text = re.sub(r"^x-fs-status: draft$", "x-fs-status: approved", text, count=1, flags=re.M)
+        text = re.sub(
+            r"^x-fs-status:[ \t]*[\"']?draft[\"']?[ \t]*$",
+            "x-fs-status: approved",
+            text,
+            count=1,
+            flags=re.M,
+        )
         write(specs[x].path, text.rstrip("\n") + f"\n- {today}: approved.\n")
     return family
 
@@ -787,6 +822,11 @@ def load_config(root: Path) -> dict:
         raise ToolError(f"{CONFIG.as_posix()} is not valid JSON: {exc}") from exc
     if not isinstance(config, dict):
         raise ToolError(f"{CONFIG.as_posix()} must hold a JSON object")
+    if not isinstance(config.get("design", ""), str):
+        raise ToolError(f'{CONFIG.as_posix()}: "design" must be a string: "none" or a path')
+    dirs = config.get("spec_dirs", [])
+    if not isinstance(dirs, list) or not all(isinstance(d, str) for d in dirs):
+        raise ToolError(f'{CONFIG.as_posix()}: "spec_dirs" must be a list of folder names')
     return config
 
 
@@ -948,8 +988,8 @@ def plan_prompt(sid: str, specs: dict[str, Spec]) -> str:
         "Make the plan test-first with a red-then-green checkpoint: each step writes its test, "
         "runs it and records that it fails, and only then writes the code. Every step names the "
         "requirement or acceptance criterion IDs it serves, and every acceptance criterion maps "
-        "to a test. Name or comment each test with the criterion ID it verifies, for example "
-        "`# FS-NNN.6.1`, so `ST coverage` can find it. Plan nothing the spec puts out of "
+        "to a test. Put the criterion ID each test verifies in a comment on or above it, for "
+        "example `# FS-NNN.6.1`, so `ST coverage` can find it. Plan nothing the spec puts out of "
         "scope. Where the spec is ambiguous, ask instead of guessing."
     )
     lines.append(DECISION_GATE)
@@ -983,8 +1023,8 @@ def design_files(s: Spec) -> set[str]:
 
 
 def off_main(root: Path, paths: list[str]) -> bool:
-    """True if any of paths is missing from, or differs from, origin/main."""
-    if git(root, "diff", "--quiet", "origin/main", "--", *paths).returncode:
+    """True if any of paths is missing from, or differs from, origin's default branch."""
+    if git(root, "diff", "--quiet", f"origin/{default_branch(root)}", "--", *paths).returncode:
         return True
     return bool(
         git(root, "ls-files", "--others", "--exclude-standard", "--", *paths).stdout.strip()
@@ -1005,10 +1045,11 @@ def cmd_plan(root: Path, sid: str) -> str:
             "only approved specs are planned; not approved: " + ", ".join(sorted(not_ready))
         )
     out = [f"# Planning prompts for {sid}", ""]
+    main = default_branch(root)
     if off_main(root, [specs[x].rel for x in specs if x == sid or is_under(x, sid, specs)]):
         out += [
-            "WARNING: the spec files differ from origin/main, or there is no origin/main. "
-            "Merge the spec pull request before starting sessions from main.",
+            f"WARNING: the spec files differ from origin/{main}, or there is no origin/{main}. "
+            f"Merge the spec pull request before starting sessions from {main}.",
             "",
         ]
     out += [
@@ -1080,7 +1121,11 @@ def cmd_ship(root: Path, sid: str) -> list[str]:
     for x in family:
         text = specs[x].path.read_text(encoding="utf-8")
         text = re.sub(
-            r"^x-fs-status: approved$", "x-fs-status: implemented", text, count=1, flags=re.M
+            r"^x-fs-status:[ \t]*[\"']?approved[\"']?[ \t]*$",
+            "x-fs-status: implemented",
+            text,
+            count=1,
+            flags=re.M,
         )
         write(specs[x].path, text.rstrip("\n") + f"\n- {today}: implemented.\n")
     res = git(root, "ls-remote", "origin", f"{CLAIMS}/*")
@@ -1106,7 +1151,7 @@ def cmd_coverage(root: Path, sid: str) -> tuple[list[str], list[str]]:
     corpus = []
     for rel in sorted(set(res.stdout.split("\0")) - {""}):
         parts = Path(rel).parts
-        if parts[0] == "docs" or not any("test" in part.lower() for part in parts):
+        if parts[0] == "docs" or not any(TEST_PART.search(part) for part in parts):
             continue
         try:
             corpus.append((root / rel).read_text(encoding="utf-8", errors="ignore"))
@@ -1119,7 +1164,7 @@ def cmd_coverage(root: Path, sid: str) -> tuple[list[str], list[str]]:
         for c in specs[x].active(CRIT):
             if "manual check" in c.text.lower():
                 manual.append(c.id)
-            elif not re.search(rf"(?<![\w.]){re.escape(c.id)}(?![\w]|\.\d)", text):
+            elif not re.search(rf"{COMMENT}[^\n]*?(?<![\w.]){re.escape(c.id)}(?![\w]|\.\d)", text):
                 missing.append(c.id)
     return missing, manual
 
@@ -1152,7 +1197,8 @@ def cmd_claims(root: Path) -> list[str]:
     if res.returncode:
         raise ToolError("cannot read claims on origin:\n" + res.stderr)
     # no main on origin yet is fine: then no claim is stale
-    git(root, "fetch", "--quiet", "origin", "+refs/heads/main:refs/remotes/origin/main")
+    main = default_branch(root)
+    git(root, "fetch", "--quiet", "origin", f"+refs/heads/{main}:refs/remotes/origin/{main}")
     refs = git(root, "for-each-ref", "--format=%(refname)", CLAIMS).stdout.split()
     out: list[str] = []
     owners: dict[str, list[str]] = {}
@@ -1163,7 +1209,7 @@ def cmd_claims(root: Path) -> list[str]:
         except (json.JSONDecodeError, KeyError, TypeError):
             out.append(f"{ref.rsplit('/', 1)[1]}: unreadable claim")
             continue
-        if status_at(root, "origin/main", c["spec"]) in {"implemented", "superseded"}:
+        if status_at(root, f"origin/{main}", c["spec"]) in {"implemented", "superseded"}:
             out.append("STALE " + line)
             continue
         out.append(line)

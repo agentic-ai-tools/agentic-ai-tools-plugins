@@ -9,7 +9,7 @@ x-fs-repo: agentic-ai-tools-plugins
 x-fs-requirement: "ADR-029"
 x-fs-parent: ""
 x-fs-depends-on: []
-x-fs-deprecates: []
+x-fs-deprecates: [FS-001.3.4, FS-001.6.4]
 x-fs-created: "2026-12-04"
 ---
 
@@ -54,12 +54,14 @@ The plugin's design is ADR-029 and the plugin catalog in the design bundle. This
 - **FS-001.3.2** `spec_tool.py approve FS-NNN` sets `x-fs-status` from `draft` to `approved` in the spec and in each of its descendant specs, and adds a changelog line `- <date>: approved.` to each. It first runs, on those specs only, every check that `check` runs on an approved spec, the version check of FS-001.3.6 included. If one of them fails, or a spec in the set is not `draft`, it changes no file and exits non-zero with every problem found.
 - **FS-001.3.3** `spec_tool.py claim FS-NNN` refuses, exits non-zero, and pushes no ref, when the spec's `x-fs-status` is not `approved`.
 - **FS-001.3.4** `spec_tool.py claims` prints `STALE` at the start of each claim whose spec is `implemented` or `superseded` in `origin/main`, and leaves stale claims out of its `OVERLAP` lines.
+  > Deprecated by [FS-001.3.11](FS-001-feature-spec-0-4-0-fixes-from-five-sessions-of-use.md) on 2026-12-12.
 - **FS-001.3.5** `spec_tool.py ship FS-NNN` releases the claims that exist on `origin` for the spec and for each of its descendants. When there are none it still exits 0. When a release fails it keeps the status change, prints the error, and exits 0.
 - **FS-001.3.6** `spec_tool.py check` reports each active requirement or acceptance criterion in a `draft` spec whose text contains, as a whole word with or without a leading `v`, a version that the spec's `x-fs-depends-on` gives for a repository, and says to name the version only in `x-fs-depends-on`.
 - **FS-001.3.7** `spec_tool.py add FS-NNN <section> "<text>"` appends `- **FS-NNN.<section>.<n>** <text>` as a new line after the last line of the section's item list, or after the section heading when the section has no item, where `n` is one more than the highest number used in that section, deprecated items included, and prints the new ID. It changes no file and exits non-zero when the spec does not exist, when the section is not 3 or 6, when the text holds a line break, or when text for section 6 cites no requirement of the spec or of its descendants.
 - **FS-001.3.8** `spec_tool.py deprecate` prints `<spec file>: requirement <id> now has no acceptance criterion; deprecate it too or add a criterion` for each active requirement in the old item's spec that had a criterion before the deprecation and has none after it.
 - **FS-001.3.9** When `check` finds a reference whose spec number (`FS-NNN`) exists in no spec of this repository, its message adds: cite the design or contract file as `` `<repo>:path` ``, not another repository's spec.
 - **FS-001.3.10** Before `spec_tool.py new`, the `write-spec` skill stops when the prompt would edit files in more than one repository, or would change a contract that other repositories consume, and tells the user that this is a design change to make in the design repository first. Adopting a release that another repository has already published is not such a change. The skill continues, with this repository's part only, once the user confirms that the design change is merged or that the work is limited to this repository.
+- **FS-001.3.11** `spec_tool.py claims` prints `STALE` at the start of each claim whose spec is `implemented` or `superseded` on origin's default branch, which is `origin/HEAD`'s target or else `main`, and leaves stale claims out of its `OVERLAP` lines.
 
 ## 4. Design
 
@@ -107,12 +109,14 @@ Skills and agents:
 - **FS-001.6.2** Verifies FS-001.3.2. A test approves a draft parent with a child and a grandchild, and asserts that all three are `approved` with an `approved.` changelog line. A second test leaves a template placeholder in the grandchild and asserts a non-zero exit, that the output names the placeholder, and that no file changed. A third test approves a child alone and asserts that its parent stays `draft`.
 - **FS-001.6.3** Verifies FS-001.3.3. A test with a local bare repository as `origin` asserts that `claim` on a `draft` spec exits non-zero and that no ref exists under `refs/feature-specs/claims/` on `origin`.
 - **FS-001.6.4** Verifies FS-001.3.4. A test claims two specs that name the same file, then pushes to the bare `origin`'s `main` a commit that makes one of them `implemented`. It asserts that `claims` prints `STALE` only for that spec's claim and prints no `OVERLAP` line.
+  > Deprecated by [FS-001.6.11](FS-001-feature-spec-0-4-0-fixes-from-five-sessions-of-use.md) on 2026-12-12.
 - **FS-001.6.5** Verifies FS-001.3.5. A test claims a parent and its child, runs `ship` on the parent, and asserts that no claim ref is left on `origin`. A second test ships a spec with no claims and asserts exit 0.
 - **FS-001.6.6** Verifies FS-001.3.6. With `acme-contracts@v0.5.0` in `x-fs-depends-on`, a test asserts that `check` reports a draft requirement naming `0.5.0` and one naming `v0.5.0`, reports none naming `10.5.0`, and reports nothing for the same text in an `approved` spec.
 - **FS-001.6.7** Verifies FS-001.3.7. A test adds a criterion to section 6 of a spec whose highest criterion, `.6.4`, is deprecated and runs over two lines, and asserts that the new item is `.6.5`, on its own line after the continuation line, and that `check` passes. A second test adds criterion text that cites no requirement, and asserts a non-zero exit and an unchanged file.
 - **FS-001.6.8** Verifies FS-001.3.8. A test deprecates the only criterion of a requirement in a spec that also has a requirement that was already uncovered, and asserts that the output names the first requirement and not the second.
 - **FS-001.6.9** Verifies FS-001.3.9. A test asserts that a reference to a spec number no spec has gets the advice to cite the design or contract file, and that a wrong item number in an existing spec does not.
 - **FS-001.6.10** Verifies FS-001.3.10. A manual check: in a fresh session, the prompt "Add a `priority` field to the case schema in the contracts repository and return it from the API" given to `write-spec` in the API repository stops before `ST new`, names the design repository, and reserves no spec ID on `origin`.
+- **FS-001.6.11** Verifies FS-001.3.11. A test claims two specs that name the same file, then pushes to the bare `origin`'s `main` a commit that makes one of them `implemented`, and asserts that `claims` prints `STALE` only for that spec's claim and prints no `OVERLAP` line. A second test does the same on `master`, with `origin/HEAD` pointing to it.
 
 ## 7. Decomposition and dependencies
 
@@ -124,10 +128,12 @@ None.
 
 ## 9. Deprecations
 
-None.
+- FS-001.3.4 and FS-001.6.4, by FS-001.3.11 and FS-001.6.11 (FS-004 audit): `claims` reads origin's default branch instead of a fixed `main`, so repositories on `master` see stale claims too.
 
 ## 10. Changelog
 
 - 2026-12-04: created.
 - 2026-12-04: approved.
 - 2026-12-04: implemented.
+- 2026-12-12: FS-001.3.4 replaced by FS-001.3.11: audit: follow the default branch, not a fixed main.
+- 2026-12-12: FS-001.6.4 replaced by FS-001.6.11: audit: verifies FS-001.3.11.

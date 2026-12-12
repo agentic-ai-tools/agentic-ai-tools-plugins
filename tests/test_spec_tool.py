@@ -574,7 +574,7 @@ def test_claim_refuses_a_spec_that_is_not_approved(repo: Path) -> None:  # FS-00
     assert claim_refs(repo) == ""
 
 
-def test_claims_on_implemented_specs_are_stale(repo: Path) -> None:  # FS-001.6.4
+def test_claims_on_implemented_specs_are_stale(repo: Path) -> None:  # FS-001.6.11
     x, y = new(repo, "X", "Y")
     fill(x)
     fill(y)
@@ -695,27 +695,33 @@ def test_new_lists_every_file_it_changes(repo: Path) -> None:  # FS-004.6.3
     ],
 )
 def test_new_warns_about_markdown_linters(repo: Path, name: str, text: str, advice: str) -> None:
-    # FS-004.6.4
+    # FS-004.6.15
     (repo / name).write_text(text, encoding="utf-8")
     _, out = new_log(repo, "Thing")
     warnings = [line for line in out if line.startswith("warning:")]
     assert len(warnings) == 1 and name in warnings[0] and advice in warnings[0]
 
 
-def test_new_without_a_linter_config_does_not_warn(repo: Path) -> None:  # FS-004.6.4
+def test_new_without_a_linter_config_does_not_warn(repo: Path) -> None:  # FS-004.6.15
     (repo / "pyproject.toml").write_text("[tool.ruff]\n", encoding="utf-8")
+    (repo / ".markdownlintignore").write_text("vendor/\n", encoding="utf-8")
+    (repo / ".markdownlint.json").write_text(
+        '{"MD025": {"front_matter_title": ""}}', encoding="utf-8"
+    )  # already allows front matter
     _, out = new_log(repo, "Thing")
     assert not any(line.startswith("warning:") for line in out)
 
 
-def test_check_reindex_accepts_a_new_description(repo: Path) -> None:  # FS-004.6.5
+def test_check_reindex_accepts_a_new_description(repo: Path) -> None:  # FS-004.6.16
     (path,) = new(repo, "Thing")
     fill(path)
+    (repo / "docs/index.md").unlink()  # deleted on purpose; the hook must not bring it back
     text = path.read_text(encoding="utf-8")
     path.write_text(text.replace("Does it.", "Does more."), encoding="utf-8")
     assert st.cmd_check(repo, [str(path)], None)  # without --reindex the index is stale
     assert st.main(["--root", str(repo), "check", "--reindex", str(path)]) == 0
     assert "Does more." in (repo / "docs/features/index.md").read_text(encoding="utf-8")
+    assert not (repo / "docs/index.md").exists()
     hooks = (SRC / "feature-spec/hooks.yaml").read_text(encoding="utf-8")
     assert "spec_tool.py check --reindex" in hooks
 
@@ -782,7 +788,8 @@ def test_plan_prompts_name_the_tool_st_and_give_the_path_once(repo: Path) -> Non
     assert "FS-NNN.6.1" in out  # the test-naming convention
 
 
-def test_coverage_lists_criteria_without_a_test(repo: Path, capsys) -> None:  # FS-004.6.10
+def test_coverage_lists_criteria_without_a_test(repo: Path, capsys) -> None:
+    # FS-004.6.17, FS-004.6.19
     (path,) = new(repo, "Thing")
     fill(path)
     text = path.read_text(encoding="utf-8").replace(
@@ -794,15 +801,58 @@ def test_coverage_lists_criteria_without_a_test(repo: Path, capsys) -> None:  # 
     )
     path.write_text(text, encoding="utf-8")
     (repo / "tests").mkdir()
-    (repo / "tests/test_a.py").write_text("# FS-001.6.1\n# FS-001.6.10\n", encoding="utf-8")
+    # fixture IDs are built, so no comment in this file names a real criterion
+    one, two, ten = (f"FS-001.6.{n}" for n in (1, 2, 10))
+    (repo / "tests/test_a.py").write_text(f"# {one}\n# {ten}\n", encoding="utf-8")
     git(repo, "add", "tests/test_a.py")
     (repo / "CHANGELOG.md").write_text("Fixes FS-001.6.2.\n", encoding="utf-8")
     assert st.cmd_coverage(repo, "FS-001") == (["FS-001.6.2"], ["FS-001.6.3"])
     assert st.main(["--root", str(repo), "coverage", "FS-001"]) == 1
     out = capsys.readouterr().out
     assert "missing FS-001.6.2" in out and "manual FS-001.6.3" in out
-    (repo / "tests/test_b.py").write_text("def test_two():  # FS-001.6.2\n", encoding="utf-8")
+    (repo / "src").mkdir()
+    (repo / "src/latest_api.py").write_text(f"# {two}\n", encoding="utf-8")  # not a test
+    assert st.main(["--root", str(repo), "coverage", "FS-001"]) == 1
+    (repo / "tests/test_c.py").write_text(f'ID = "{two}"\n', encoding="utf-8")  # no comment
+    assert st.main(["--root", str(repo), "coverage", "FS-001"]) == 1
+    (repo / "src/App.spec.tsx").write_text(f"// {two}\n", encoding="utf-8")  # untracked
     assert st.main(["--root", str(repo), "coverage", "FS-001"]) == 0
+
+
+def test_claims_and_plan_follow_a_default_branch_other_than_main(repo: Path) -> None:
+    # FS-001.6.11
+    x, y = new(repo, "X", "Y")
+    fill(x)
+    fill(y)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "specs")
+    git(repo, "push", "-q", "origin", "HEAD:master")
+    git(repo, "fetch", "-q", "origin")
+    git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master")
+    assert "WARNING" not in st.cmd_plan(repo, "FS-001")
+    st.cmd_claim(repo, "FS-001", ["app/main.py"])
+    st.cmd_claim(repo, "FS-002", ["app/main.py"])
+    x.write_text(
+        x.read_text(encoding="utf-8").replace("x-fs-status: approved", "x-fs-status: implemented"),
+        encoding="utf-8",
+    )
+    git(repo, "commit", "-qam", "ship x")
+    git(repo, "push", "-q", "origin", "HEAD:master")
+    seen = st.cmd_claims(repo)
+    stale = [c for c in seen if c.startswith("STALE ")]
+    assert len(stale) == 1 and stale[0].startswith("STALE FS-001 on ")
+    assert not any(c.startswith("OVERLAP") for c in seen)
+
+
+def test_settings_with_wrong_value_types_are_refused(repo: Path) -> None:  # FS-004.6.18
+    new(repo, "Thing")
+    config = repo / "docs/features/spec-tool.json"
+    config.write_text('{"design": true}', encoding="utf-8")
+    with pytest.raises(st.ToolError, match='"design" must be a string'):
+        st.cmd_design(repo)
+    config.write_text('{"spec_dirs": "specs"}', encoding="utf-8")
+    with pytest.raises(st.ToolError, match='"spec_dirs" must be a list of folder names'):
+        st.cmd_index(repo)
 
 
 def test_ship_refuses_until_every_criterion_has_a_test(repo: Path) -> None:  # FS-004.6.11
@@ -854,3 +904,77 @@ def test_new_reads_the_prompt_from_stdin(repo: Path, monkeypatch) -> None:  # FS
     assert st.main(["--root", str(repo), "new", "--title", "T", "--prompt-file", "-"]) == 0
     log = (repo / "docs/features/prompts/FS-001.md").read_text(encoding="utf-8")
     assert prompt.rstrip() in log
+
+
+def test_approve_and_ship_change_a_quoted_status(repo: Path) -> None:
+    (path,) = new(repo, "Thing")
+    fill(path, status='"draft"')
+    st.cmd_approve(repo, "FS-001")
+    assert st.load_specs(repo)[0]["FS-001"].meta["x-fs-status"] == "approved"
+    path.write_text(path.read_text(encoding="utf-8").replace(
+        "x-fs-status: approved", "x-fs-status: 'approved'"), encoding="utf-8")  # fmt: skip
+    (repo / "tests").mkdir()
+    (repo / "tests/test_x.py").write_text("# FS-001.6.1\n", encoding="utf-8")
+    st.cmd_ship(repo, "FS-001")
+    assert st.load_specs(repo)[0]["FS-001"].meta["x-fs-status"] == "implemented"
+
+
+def test_a_stray_fs_file_is_reported_not_a_crash(repo: Path) -> None:
+    (path,) = new(repo, "Thing")
+    fill(path)
+    (repo / "docs/features/FS-notes.md").write_text("# notes\n", encoding="utf-8")
+    assert st.cmd_check(repo, [str(path)], None, reindex=True) == []
+    assert any(p.startswith("docs/features/FS-notes.md: x-fs-id") for p in st.check_all(repo))
+    assert "FS-001" in st.cmd_index(repo)
+
+
+def test_deprecate_writes_nothing_when_one_item_is_missing(repo: Path) -> None:
+    a, b = new(repo, "A", "B")
+    fill(a)
+    fill(b)
+    before = a.read_text(encoding="utf-8")
+    with pytest.raises(st.ToolError, match="FS-001.3.9 does not exist"):
+        st.cmd_deprecate(repo, "FS-002.3.1", ["FS-001.3.1", "FS-001.3.9"])
+    assert a.read_text(encoding="utf-8") == before
+    st.cmd_deprecate(repo, "FS-002.3.1", ["FS-001.3.1", "FS-001.3.1"])
+    assert a.read_text(encoding="utf-8").count("Deprecated by") == 1
+
+
+def test_a_two_part_item_id_is_reported_and_add_skips_it(repo: Path) -> None:
+    (path,) = new(repo, "Thing")
+    fill(path)
+    path.write_text(path.read_text(encoding="utf-8").replace(
+        "- **FS-001.3.2**", "- **FS-001.3**"), encoding="utf-8")  # fmt: skip
+    assert any("item FS-001.3 needs the form FS-001.3.<n>" in p for p in st.check_all(repo))
+    assert st.cmd_add(repo, "FS-001", 3, "New requirement.") == "FS-001.3.2"
+
+
+def test_a_parent_loop_is_reported_and_plan_refuses(repo: Path) -> None:
+    a, b = new(repo, "A", "B")
+    fill(a)
+    fill(b)
+    for p, parent in ((a, "FS-002"), (b, "FS-001")):
+        p.write_text(p.read_text(encoding="utf-8").replace(
+            'x-fs-parent: ""', f'x-fs-parent: "{parent}"'), encoding="utf-8")  # fmt: skip
+    assert any("x-fs-parent forms a loop" in p for p in st.check_all(repo))
+    with pytest.raises(st.ToolError, match="forms a loop"):
+        st.cmd_plan(repo, "FS-001")
+
+
+def test_a_multiline_description_matches_its_index_line(repo: Path) -> None:
+    (path,) = new(repo, "Thing")
+    fill(path)
+    path.write_text(path.read_text(encoding="utf-8").replace(
+        'description: "Does it."', 'description: "Does\\nit."'), encoding="utf-8")  # fmt: skip
+    st.cmd_reindex(repo)
+    assert st.check_all(repo) == []
+
+
+def test_percent_encoded_link_and_placeholder_in_title(repo: Path) -> None:
+    (path,) = new(repo, "Support {repo} names")
+    assert "# FS-001 Support {repo} names" in path.read_text(encoding="utf-8")
+    fill(path)
+    (repo / "docs/features/my file.md").write_text("x", encoding="utf-8")
+    path.write_text(path.read_text(encoding="utf-8").replace(
+        "Customers need it.", "See [f](my%20file.md)."), encoding="utf-8")  # fmt: skip
+    assert st.check_all(repo) == []
