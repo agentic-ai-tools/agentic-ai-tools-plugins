@@ -86,7 +86,7 @@ def make_repo(tmp: Path, name: str = "acme-api", origin: Path | None = None) -> 
         git(tmp, "init", "--bare", "-q", str(origin))
     repo = tmp / name
     repo.mkdir()
-    git(repo, "init", "-q")
+    git(repo, "init", "-q", "-b", "main")  # new leaves the default branch (FS-004.3.1)
     git(repo, "remote", "add", "origin", str(origin))
     return repo
 
@@ -101,7 +101,7 @@ def new(root: Path, *titles: str, parent: str = "") -> list[Path]:
         root.parent / f"{root.name}-prompt.txt"
     )  # one per clone: the race test runs two at once
     prompt.write_text("Build the thing. ```code``` and [a](b).\n", encoding="utf-8")
-    return st.cmd_new(root, list(titles), prompt, parent)
+    return st.cmd_new(root, list(titles), prompt, parent, log=lambda line: None)
 
 
 def fill(path: Path, status: str = "approved", depends: str = "[]", parent: str = "") -> None:
@@ -387,6 +387,7 @@ def test_ship_marks_the_family_implemented(repo: Path) -> None:
     with pytest.raises(st.ToolError, match="not approved: FS-002"):
         st.cmd_ship(repo, "FS-001")
     fill(child)
+    cover(repo, "FS-001.6.1", "FS-002.6.1")
     assert st.cmd_ship(repo, "FS-001") == ["FS-001", "FS-002"]
     for p in (parent, child):
         text = p.read_text(encoding="utf-8")
@@ -439,13 +440,12 @@ def test_cli_new_child_without_prompt_and_ship(repo: Path) -> None:
     assert st.main(["--root", str(repo), "new", "--title", "Child", "--parent", "FS-001"]) == 0
     fill(parent)
     fill(next((repo / "docs/features").glob("FS-002-*.md")))
+    cover(repo, "FS-001.6.1", "FS-002.6.1")
     assert st.main(["--root", str(repo), "ship", "FS-001"]) == 0
     assert st.main(["--root", str(repo), "ship", "FS-001"]) == 1  # already implemented
 
 
 # ---------- FS-001 ----------
-
-TOOL = f'python "{Path(st.__file__).resolve().as_posix()}"'
 
 
 def claim_refs(root: Path) -> str:
@@ -602,6 +602,7 @@ def test_ship_releases_the_family_claims(repo: Path) -> None:  # FS-001.6.5
     st.cmd_claim(repo, "FS-001", ["a.py"])
     st.cmd_claim(repo, "FS-002", ["b.py"])
     assert claim_refs(repo)
+    cover(repo, "FS-001.6.1", "FS-002.6.1")
     st.cmd_ship(repo, "FS-001")
     assert claim_refs(repo) == ""
 
@@ -609,16 +610,247 @@ def test_ship_releases_the_family_claims(repo: Path) -> None:  # FS-001.6.5
 def test_ship_without_claims_exits_0(repo: Path) -> None:  # FS-001.6.5
     (path,) = new(repo, "Thing")
     fill(path)
+    cover(repo, "FS-001.6.1")
     assert st.main(["--root", str(repo), "ship", "FS-001"]) == 0
 
 
-def test_plan_prompts_name_the_tool_by_absolute_path(repo: Path) -> None:  # FS-001.6.1
-    (parent,) = new(repo, "Parent")
-    a, b = new(repo, "A", "B", parent="FS-001")
-    for p in (parent, a, b):
-        fill(p)
+# ---------- FS-004 ----------
+
+ABS = Path(st.__file__).resolve().as_posix()
+
+
+def cover(root: Path, *ids: str) -> None:
+    """An untracked test file that names the criteria, as coverage expects."""
+    (root / "tests").mkdir(exist_ok=True)
+    (root / "tests/test_cov.py").write_text("".join(f"# {i}\n" for i in ids), encoding="utf-8")
+
+
+def branch(root: Path) -> str:
+    res = subprocess.run(["git", "symbolic-ref", "--short", "HEAD"], cwd=root, capture_output=True)
+    return res.stdout.decode().strip()
+
+
+def new_log(root: Path, *titles: str) -> tuple[list[Path], list[str]]:
+    prompt = root.parent / f"{root.name}-prompt.txt"
+    prompt.write_text("Build it.\n", encoding="utf-8")
+    out: list[str] = []
+    return st.cmd_new(root, list(titles), prompt, "", log=out.append), out
+
+
+def with_section_4(path: Path, files: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("A table and an endpoint.", f"Edits {files}."), encoding="utf-8")
+
+
+def test_new_leaves_the_default_branch(repo: Path) -> None:  # FS-004.6.1
+    paths, out = new_log(repo, "First thing")
+    assert branch(repo) == "feat/fs-001-first-thing"
+    assert paths[0].exists()
+    assert "switched to new branch feat/fs-001-first-thing" in out
+
+
+def test_new_stops_when_its_branch_exists(repo: Path) -> None:  # FS-004.6.1
+    (repo / "README.md").write_text("x\n", encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "init")
+    git(repo, "branch", "feat/fs-001-thing")
+    with pytest.raises(st.ToolError, match="feat/fs-001-thing already exists; FS-001"):
+        new(repo, "Thing")
+    assert not (repo / "docs").exists()
+    assert branch(repo) == "main"
+
+
+def test_new_announces_each_reservation(repo: Path) -> None:  # FS-004.6.2
+    _, out = new_log(repo, "One", "Two")
+    refs = subprocess.run(
+        ["git", "ls-remote", "origin", "refs/feature-specs/*"],
+        cwd=repo, capture_output=True, text=True, check=True,
+    ).stdout  # fmt: skip
+    for sid in ("FS-001", "FS-002"):
+        assert f"reserved {sid} at refs/feature-specs/{sid} on origin" in out
+        assert f"refs/feature-specs/{sid}" in refs
+
+
+def test_new_lists_every_file_it_changes(repo: Path) -> None:  # FS-004.6.3
+    _, out = new_log(repo, "Thing")
+    for rel in (
+        "docs/features/FS-001-thing.md",
+        "docs/features/prompts/FS-001.md",
+        "docs/features/index.md",
+        "docs/features/prompts/index.md",
+    ):
+        assert rel in out
+    assert any(line.startswith(".gitattributes (") and "union merge" in line for line in out)
+    assert any(line.startswith("docs/index.md (") for line in out)
+    _, out = new_log(repo, "Other")
+    assert not any(line.startswith((".gitattributes", "docs/index.md")) for line in out)
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "advice"),
+    [
+        (".pymarkdown.json", "{}", "extensions.front-matter.enabled"),
+        ("pyproject.toml", "[tool.pymarkdown]\n", "extensions.front-matter.enabled"),
+        (".markdownlint.json", "{}", "front_matter_title"),
+    ],
+)
+def test_new_warns_about_markdown_linters(repo: Path, name: str, text: str, advice: str) -> None:
+    # FS-004.6.4
+    (repo / name).write_text(text, encoding="utf-8")
+    _, out = new_log(repo, "Thing")
+    warnings = [line for line in out if line.startswith("warning:")]
+    assert len(warnings) == 1 and name in warnings[0] and advice in warnings[0]
+
+
+def test_new_without_a_linter_config_does_not_warn(repo: Path) -> None:  # FS-004.6.4
+    (repo / "pyproject.toml").write_text("[tool.ruff]\n", encoding="utf-8")
+    _, out = new_log(repo, "Thing")
+    assert not any(line.startswith("warning:") for line in out)
+
+
+def test_check_reindex_accepts_a_new_description(repo: Path) -> None:  # FS-004.6.5
+    (path,) = new(repo, "Thing")
+    fill(path)
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("Does it.", "Does more."), encoding="utf-8")
+    assert st.cmd_check(repo, [str(path)], None)  # without --reindex the index is stale
+    assert st.main(["--root", str(repo), "check", "--reindex", str(path)]) == 0
+    assert "Does more." in (repo / "docs/features/index.md").read_text(encoding="utf-8")
+    hooks = (SRC / "feature-spec/hooks.yaml").read_text(encoding="utf-8")
+    assert "spec_tool.py check --reindex" in hooks
+
+
+def test_claim_prints_what_it_recorded(repo: Path, capsys) -> None:  # FS-004.6.6
+    (path,) = new(repo, "Thing")
+    fill(path)
+    with_section_4(path, "`app/main.py`")
+    assert st.main(["--root", str(repo), "claim", "FS-001", "--files", "app/main.py"]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        f"claimed FS-001 on {branch(repo)} at refs/feature-specs/claims/FS-001: app/main.py"
+    ]
+
+
+def test_design_reads_the_recorded_setting(tmp_path: Path) -> None:  # FS-004.6.7
+    root = tmp_path / "web-api"
+    (root / "docs/features").mkdir(parents=True)
+    (tmp_path / "web-design").mkdir()
+    assert st.cmd_design(root).startswith(f"design: {tmp_path / 'web-design'}\n")
+    config = root / "docs/features/spec-tool.json"
+    config.write_text('{"design": "none"}', encoding="utf-8")
+    assert st.cmd_design(root) == "design: none (recorded in docs/features/spec-tool.json)"
+    (tmp_path / "acme-design").mkdir()
+    config.write_text('{"design": "../acme-design"}', encoding="utf-8")
+    assert st.cmd_design(root).startswith(f"design: {(tmp_path / 'acme-design').resolve()}\n")
+    config.write_text('{"design": "../missing"}', encoding="utf-8")
+    with pytest.raises(st.ToolError, match="missing"):
+        st.cmd_design(root)
+
+
+def test_index_lists_other_spec_folders(repo: Path) -> None:  # FS-004.6.8
+    new(repo, "Thing")
+    (repo / "specs/old").mkdir(parents=True)
+    (repo / "specs/routing.md").write_text("Intro.\n# Routing plan\n", encoding="utf-8")
+    (repo / "specs/old/plan.md").write_text("# Old plan\n", encoding="utf-8")
+    out = st.cmd_index(repo)
+    assert "Other spec folders:" not in out and '"spec_dirs"' in out and "specs/" in out
+    (repo / "docs/features/spec-tool.json").write_text('{"spec_dirs": ["specs"]}', encoding="utf-8")
+    out = st.cmd_index(repo)
+    assert "Other spec folders:" in out
+    assert "  specs/routing.md Routing plan" in out and "  specs/old/plan.md Old plan" in out
+    assert '"spec_dirs"' not in out
+
+
+def test_plan_prompts_name_the_tool_st_and_give_the_path_once(repo: Path) -> None:
+    # FS-004.6.9
+    (path,) = new(repo, "Thing")
+    fill(path)
     out = st.cmd_plan(repo, "FS-001")
-    for cmd in ("claims", "claim FS-002", "release FS-002", "check", "ship FS-001"):
-        assert f"{TOOL} {cmd}" in out
-    integration = out[out.index("## Integration") :]
-    assert f"{TOOL} check" in integration and f"{TOOL} ship FS-001" in integration
+    for cmd in (
+        "claims",
+        "claim FS-001",
+        "release FS-001",
+        "check",
+        "coverage FS-001",
+        "ship FS-001",
+    ):
+        assert f"`ST {cmd}" in out
+    assert out.count(ABS) == 1
+    assert (
+        "ST is `python <feature-spec plugin>/scripts/spec_tool.py`. "
+        f'Where this prompt was printed: `python "{ABS}"`.'
+    ) in out
+    assert "FS-NNN.6.1" in out  # the test-naming convention
+
+
+def test_coverage_lists_criteria_without_a_test(repo: Path, capsys) -> None:  # FS-004.6.10
+    (path,) = new(repo, "Thing")
+    fill(path)
+    text = path.read_text(encoding="utf-8").replace(
+        "- **FS-001.6.1** Verifies FS-001.3.1 and FS-001.3.2. A stored thing is returned.\n",
+        "- **FS-001.6.1** Verifies FS-001.3.1. One.\n"
+        "- **FS-001.6.2** Verifies FS-001.3.2. Two.\n"
+        "- **FS-001.6.3** Verifies FS-001.3.1. A manual check: three.\n"
+        "- **FS-001.6.10** Verifies FS-001.3.2. Ten.\n",
+    )
+    path.write_text(text, encoding="utf-8")
+    (repo / "tests").mkdir()
+    (repo / "tests/test_a.py").write_text("# FS-001.6.1\n# FS-001.6.10\n", encoding="utf-8")
+    git(repo, "add", "tests/test_a.py")
+    (repo / "CHANGELOG.md").write_text("Fixes FS-001.6.2.\n", encoding="utf-8")
+    assert st.cmd_coverage(repo, "FS-001") == (["FS-001.6.2"], ["FS-001.6.3"])
+    assert st.main(["--root", str(repo), "coverage", "FS-001"]) == 1
+    out = capsys.readouterr().out
+    assert "missing FS-001.6.2" in out and "manual FS-001.6.3" in out
+    (repo / "tests/test_b.py").write_text("def test_two():  # FS-001.6.2\n", encoding="utf-8")
+    assert st.main(["--root", str(repo), "coverage", "FS-001"]) == 0
+
+
+def test_ship_refuses_until_every_criterion_has_a_test(repo: Path) -> None:  # FS-004.6.11
+    (path,) = new(repo, "Thing")
+    fill(path)
+    st.cmd_claim(repo, "FS-001", ["app/x.py"])
+    before = path.read_text(encoding="utf-8")
+    with pytest.raises(st.ToolError, match="FS-001.6.1"):
+        st.cmd_ship(repo, "FS-001")
+    assert path.read_text(encoding="utf-8") == before
+    assert "refs/feature-specs/claims/FS-001" in claim_refs(repo)
+    cover(repo, "FS-001.6.1")
+    assert st.cmd_ship(repo, "FS-001") == ["FS-001"]
+
+
+def test_claim_warns_when_files_differ_from_section_4(repo: Path) -> None:  # FS-004.6.12
+    (path,) = new(repo, "Thing")
+    fill(path)
+    with_section_4(path, "`app/main.py`")
+    out = st.cmd_claim(repo, "FS-001", ["tests/test_x.py"])
+    assert "warning: claimed but not in section 4: tests/test_x.py" in out
+    assert "warning: in section 4 but not claimed: app/main.py" in out
+    assert "refs/feature-specs/claims/FS-001" in claim_refs(repo)
+
+
+def test_amend_replaces_an_item_of_an_implemented_spec(repo: Path) -> None:  # FS-004.6.13
+    (path,) = new(repo, "Thing")
+    fill(path)
+    cover(repo, "FS-001.6.1")
+    st.cmd_ship(repo, "FS-001")
+    out = st.cmd_amend(repo, "FS-001.3.2", "The service returns the thing in 1 s.", "defect")
+    assert out[0] == "FS-001.3.3"
+    text = path.read_text(encoding="utf-8")
+    assert "> Deprecated by [FS-001.3.3]" in text
+    assert text.rstrip().endswith(": FS-001.3.2 replaced by FS-001.3.3: defect.")
+    assert any("requirement FS-001.3.3 has no acceptance criterion" in line for line in out)
+    for bad in ("FS-001.3.9", "FS-001.3.2"):  # missing; already deprecated after the add
+        with pytest.raises(st.ToolError):
+            st.cmd_amend(repo, bad, "x", "y")
+        assert path.read_text(encoding="utf-8") == text
+
+
+def test_new_reads_the_prompt_from_stdin(repo: Path, monkeypatch) -> None:  # FS-004.6.14
+    import io
+
+    prompt = "Build it, with ünïcode.\n"
+    stdin = io.TextIOWrapper(io.BytesIO(prompt.encode("utf-8")), encoding="utf-8")
+    monkeypatch.setattr(sys, "stdin", stdin)
+    assert st.main(["--root", str(repo), "new", "--title", "T", "--prompt-file", "-"]) == 0
+    log = (repo / "docs/features/prompts/FS-001.md").read_text(encoding="utf-8")
+    assert prompt.rstrip() in log
