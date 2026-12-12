@@ -3,12 +3,12 @@
 Specs are OKF v0.3 concepts in docs/features/FS-NNN-<slug>.md. Standard library only.
 
 usage: spec_tool.py [--root DIR] <command> ...
-  new --title T [--title T2 ...] [--prompt-file F] [--parent FS-n]
+  new --title T [--title T2 ...] [--prompt-file F|-] [--parent FS-n]
   design | reindex | index
-  check [paths...] [--base REF]
+  check [paths...] [--base REF] [--reindex]
   deprecate NEW_ITEM OLD_ITEM [OLD_ITEM ...]
-  add FS-n SECTION TEXT
-  approve FS-n | plan FS-n | ship FS-n
+  add FS-n SECTION TEXT | amend ITEM TEXT --reason R
+  approve FS-n | plan FS-n | coverage FS-n | ship FS-n
   claim FS-n --files F [F ...] | claims | release FS-n [FS-m ...]
 """
 
@@ -23,6 +23,7 @@ import secrets
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -33,6 +34,11 @@ REF_NS = "refs/feature-specs"
 CLAIMS = f"{REF_NS}/claims"
 MAX_TRIES = 20
 UNION_ATTR = "docs/features/**/index.md merge=union"
+CONFIG = FEATURES / "spec-tool.json"
+NOTES = {
+    ".gitattributes": "union merge keeps both branches' index lines",
+    "docs/index.md": "lists the repository's OKF documents",
+}
 
 HEADINGS = [
     "Context",
@@ -256,9 +262,13 @@ def fence_for(text: str) -> str:
     return "`" * max(3, longest + 1)
 
 
-def write(path: Path, text: str) -> None:
+def write(path: Path, text: str) -> bool:
+    """Write text; True if the file is new or its content changed."""
+    if path.exists() and path.read_text(encoding="utf-8") == text:
+        return False
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8", newline="\n")
+    return True
 
 
 def prompt_log(spec_id: str, title: str, spec_name: str, prompt: str, created: str) -> str:
@@ -277,20 +287,58 @@ def prompt_log(spec_id: str, title: str, spec_name: str, prompt: str, created: s
     )
 
 
-def ensure_union_merge(root: Path) -> None:
+def ensure_union_merge(root: Path) -> list[Path]:
     attrs = root / ".gitattributes"
     text = attrs.read_text(encoding="utf-8") if attrs.exists() else ""
-    if UNION_ATTR not in text.splitlines():
-        write(attrs, text + ("" if not text or text.endswith("\n") else "\n") + UNION_ATTR + "\n")
+    if UNION_ATTR in text.splitlines():
+        return []
+    write(attrs, text + ("" if not text or text.endswith("\n") else "\n") + UNION_ATTR + "\n")
+    return [attrs]
+
+
+def default_branch(root: Path) -> str:
+    res = git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+    return res.stdout.strip().removeprefix("origin/") if res.returncode == 0 else "main"
+
+
+def current_branch(root: Path) -> str | None:
+    """None on a detached HEAD; works on a branch with no commit yet."""
+    res = git(root, "symbolic-ref", "--short", "-q", "HEAD")
+    return res.stdout.strip() if res.returncode == 0 else None
+
+
+def lint_warnings(root: Path) -> list[str]:
+    front = "the documents spec_tool.py writes start with YAML front matter"
+    pym = "enable extensions.front-matter.enabled"
+    mdl = 'set MD025 front_matter_title to ""'
+    found = [(p.name, mdl) for p in sorted(root.glob(".markdownlint*"))]
+    found += [(p.name, pym) for p in sorted(root.glob(".pymarkdown*"))]
+    pyproject = root / "pyproject.toml"
+    if pyproject.exists() and "[tool.pymarkdown]" in pyproject.read_text(encoding="utf-8"):
+        found.append(("pyproject.toml", pym))
+    return [f"warning: {name} configures a markdown linter; {front}: {fix}" for name, fix in found]
+
+
+def read_prompt(prompt_file: Path) -> str:
+    if str(prompt_file) == "-":  # UTF-8 whatever the console code page
+        return sys.stdin.buffer.read().decode("utf-8")
+    return prompt_file.read_text(encoding="utf-8")
 
 
 def cmd_new(
-    root: Path, titles: list[str], prompt_file: Path | None, parent: str = ""
+    root: Path,
+    titles: list[str],
+    prompt_file: Path | None,
+    parent: str = "",
+    log: Callable[[str], None] = print,
 ) -> list[Path]:
-    """A child made without a prompt file links to its root ancestor's prompt log."""
+    """A child made without a prompt file links to its root ancestor's prompt log.
+
+    Logs every ref it pushes, the branch it switches to, and every file it changes.
+    """
     if prompt_file is None and not parent:
         raise ToolError("--prompt-file is required unless --parent is given")
-    prompt = prompt_file.read_text(encoding="utf-8") if prompt_file else ""
+    prompt = read_prompt(prompt_file) if prompt_file else ""
     if prompt_file and not prompt.strip():
         raise ToolError("the prompt is empty")
     specs = load_specs(root)[0]
@@ -298,8 +346,22 @@ def cmd_new(
         raise ToolError(f"parent {parent} does not exist")
     created = dt.date.today().isoformat()
     template = TEMPLATE.read_text(encoding="utf-8")
-    paths = []
-    for spec_id, title in zip(reserve(root, len(titles), titles[0]), titles, strict=True):
+    ids = reserve(root, len(titles), titles[0])
+    for spec_id in ids:
+        log(f"reserved {spec_id} at {REF_NS}/{spec_id} on origin")
+    if current_branch(root) == default_branch(root):
+        name = f"feat/{ids[0].lower()}-{slugify(titles[0])}"
+        if git(root, "rev-parse", "--verify", "--quiet", f"refs/heads/{name}").returncode == 0:
+            raise ToolError(
+                f"branch {name} already exists; {', '.join(ids)} reserved on origin, but no "
+                "file was written. Switch to a feature branch and run new again."
+            )
+        res = git(root, "checkout", "-q", "-b", name)
+        if res.returncode:
+            raise ToolError(f"cannot create branch {name}:\n{res.stderr}")
+        log(f"switched to new branch {name}")
+    paths, changed = [], []
+    for spec_id, title in zip(ids, titles, strict=True):
         name = f"{spec_id}-{slugify(title)}.md"
         values = {
             "id": spec_id,
@@ -314,13 +376,18 @@ def cmd_new(
         for key, value in values.items():
             text = text.replace("{" + key + "}", value)
         write(root / FEATURES / name, text)
+        changed.append(root / FEATURES / name)
         if prompt:
-            write(
-                root / PROMPTS / f"{spec_id}.md", prompt_log(spec_id, title, name, prompt, created)
-            )
+            log_path = root / PROMPTS / f"{spec_id}.md"
+            write(log_path, prompt_log(spec_id, title, name, prompt, created))
+            changed.append(log_path)
         paths.append(root / FEATURES / name)
-    ensure_union_merge(root)
-    cmd_reindex(root)
+    changed += ensure_union_merge(root) + cmd_reindex(root)
+    for path in changed:
+        rel = path.relative_to(root).as_posix()
+        log(f"{rel} ({NOTES[rel]})" if rel in NOTES else rel)
+    for line in lint_warnings(root):
+        log(line)
     return paths
 
 
@@ -328,8 +395,10 @@ def index_line(name: str, label: str, description: str) -> str:
     return f"* [{label.replace('[', '(').replace(']', ')')}]({name}) - {description}"
 
 
-def cmd_reindex(root: Path) -> None:
+def cmd_reindex(root: Path) -> list[Path]:
+    """Rewrite the indexes; return the files whose content changed."""
     specs, _ = load_specs(root)
+    changed: list[Path] = []
     lines = [
         "# Feature specifications",
         "",
@@ -343,7 +412,8 @@ def cmd_reindex(root: Path) -> None:
                 s.path.name, f"{sid} {s.meta.get('title', '')}", str(s.meta.get("description", ""))
             )
         )
-    write(root / FEATURES / "index.md", "\n".join(lines) + "\n")
+    if write(root / FEATURES / "index.md", "\n".join(lines) + "\n"):
+        changed.append(root / FEATURES / "index.md")
     plines = ["# Feature specification prompts", ""]
     for path in sorted((root / PROMPTS).glob("FS-*.md"), key=lambda p: number(p.stem)):
         meta, _, _ = split_frontmatter(path.read_text(encoding="utf-8"))
@@ -352,7 +422,8 @@ def cmd_reindex(root: Path) -> None:
                 path.name, str(meta.get("title", path.stem)), str(meta.get("description", ""))
             )
         )
-    write(root / PROMPTS / "index.md", "\n".join(plines) + "\n")
+    if write(root / PROMPTS / "index.md", "\n".join(plines) + "\n"):
+        changed.append(root / PROMPTS / "index.md")
     docs_index = root / "docs/index.md"
     entry = index_line(
         "features/index.md",
@@ -367,8 +438,11 @@ def cmd_reindex(root: Path) -> None:
                 lines.append(index_line(doc.name, str(meta["title"]), str(meta["description"])))
         body = "\n".join([*lines, entry])
         write(docs_index, f'---\nokf_version: "0.3"\n---\n\n# Documentation\n\n{body}\n')
+        changed.append(docs_index)
     elif "features/index.md" not in (t := docs_index.read_text(encoding="utf-8")):
         write(docs_index, t.rstrip("\n") + f"\n{entry}\n")
+        changed.append(docs_index)
+    return changed
 
 
 # ---------- check ----------
@@ -581,14 +655,18 @@ def root_of(path: Path) -> Path | None:
     return None
 
 
-def cmd_check(root: Path, paths: list[str], base: str | None) -> list[str]:
+def cmd_check(root: Path, paths: list[str], base: str | None, reindex: bool = False) -> list[str]:
     if not paths:
+        if reindex:
+            cmd_reindex(root)
         return check_all(root, base)
     problems = []
     for raw in paths:
         froot = root_of(Path(raw))
         if froot is None:
             continue  # not a spec; the edit hook stays quiet
+        if reindex:  # the edit hook: a changed description updates the index, not a refusal
+            cmd_reindex(froot)
         rel = Path(raw).resolve().relative_to(froot.resolve()).as_posix()
         problems += [p for p in check_all(froot, base) if p.startswith(rel + ":")]
     return problems
@@ -699,6 +777,26 @@ def cmd_approve(root: Path, sid: str) -> list[str]:
     return family
 
 
+def load_config(root: Path) -> dict:
+    path = root / CONFIG
+    if not path.exists():
+        return {}
+    try:
+        config = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ToolError(f"{CONFIG.as_posix()} is not valid JSON: {exc}") from exc
+    if not isinstance(config, dict):
+        raise ToolError(f"{CONFIG.as_posix()} must hold a JSON object")
+    return config
+
+
+def first_heading(path: Path) -> str:
+    for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        if line.startswith("#"):
+            return line.lstrip("#").strip()
+    return ""
+
+
 def cmd_index(root: Path) -> str:
     specs, _ = load_specs(root)
     out = []
@@ -706,6 +804,17 @@ def cmd_index(root: Path) -> str:
         s = specs[sid]
         out.append(f"{sid} [{s.meta.get('x-fs-status')}] {s.meta.get('title')} ({s.rel})")
         out += [f"  {i.id} {i.text[:160]}" for i in s.items.values() if not i.deprecated_by]
+    dirs = load_config(root).get("spec_dirs")
+    if dirs is not None:
+        out.append("Other spec folders:")
+        for d in dirs:
+            for path in sorted((root / d).rglob("*.md")):
+                out.append(f"  {path.relative_to(root).as_posix()} {first_heading(path)}")
+    elif (root / "specs").is_dir():
+        out.append(
+            "specs/ holds documents this tool does not read. If they are specs, list the "
+            f'folder in "spec_dirs" in {CONFIG.as_posix()}, for example {{"spec_dirs": ["specs"]}}.'
+        )
     return "\n".join(out)
 
 
@@ -737,7 +846,12 @@ def find_context(root: Path, design: Path | None) -> list[Path]:
 
 
 def cmd_design(root: Path) -> str:
-    design = find_design(root)
+    setting = load_config(root).get("design")
+    if setting == "none":
+        return f"design: none (recorded in {CONFIG.as_posix()})"
+    design = (root / setting).resolve() if setting else find_design(root)
+    if setting and not design.is_dir():
+        raise ToolError(f"{CONFIG.as_posix()} names design folder {setting}, which is missing")
     if not design:
         return "design: none"
     rows, prose = [], []
@@ -834,8 +948,9 @@ def plan_prompt(sid: str, specs: dict[str, Spec]) -> str:
         "Make the plan test-first with a red-then-green checkpoint: each step writes its test, "
         "runs it and records that it fails, and only then writes the code. Every step names the "
         "requirement or acceptance criterion IDs it serves, and every acceptance criterion maps "
-        "to a test. Plan nothing the spec puts out of scope. Where the spec is ambiguous, ask "
-        "instead of guessing."
+        "to a test. Name or comment each test with the criterion ID it verifies, for example "
+        "`# FS-NNN.6.1`, so `ST coverage` can find it. Plan nothing the spec puts out of "
+        "scope. Where the spec is ambiguous, ask instead of guessing."
     )
     lines.append(DECISION_GATE)
     lines += tool_lines(sid, root_spec(sid, specs))
@@ -843,15 +958,18 @@ def plan_prompt(sid: str, specs: dict[str, Spec]) -> str:
 
 
 def tool_lines(sid: str, root_sid: str) -> list[str]:
-    """Commands by absolute path, so a fresh session needs no skill to find the tool."""
-    tool = f'python "{Path(__file__).resolve().as_posix()}"'
+    """Commands as ST, defined once with this machine's path: portable and still findable."""
+    here = Path(__file__).resolve().as_posix()
     return [
-        f"Other agents may be building related specs. Before writing code, run `{tool} claims` "
-        f"to see their work, then `{tool} claim {sid} --files <every file the plan edits>`. "
+        "ST is `python <feature-spec plugin>/scripts/spec_tool.py`. "
+        f'Where this prompt was printed: `python "{here}"`.',
+        "Other agents may be building related specs. Before writing code, run `ST claims` "
+        f"to see their work, then `ST claim {sid} --files <every file the plan edits>`. "
         "If another claim names one of those files, stop and agree a merge order with the user. "
-        f"Run `{tool} release {sid}` once the pull request merges.",
-        f"Check the spec with `{tool} check`. In the last pull request for the feature, once "
-        f"every acceptance criterion has a passing test, run `{tool} ship {root_sid}`.",
+        f"Run `ST release {sid}` once the pull request merges.",
+        "Check the spec with `ST check`. In the last pull request for the feature, run "
+        f"`ST coverage {root_sid}` until it reports no missing criterion, then "
+        f"`ST ship {root_sid}`. After it merges, change an item with `ST amend`.",
     ]
 
 
@@ -953,6 +1071,11 @@ def cmd_ship(root: Path, sid: str) -> list[str]:
     not_ready = [x for x in family if specs[x].meta.get("x-fs-status") != "approved"]
     if not_ready:
         raise ToolError("only approved specs ship; not approved: " + ", ".join(not_ready))
+    missing, _ = cmd_coverage(root, sid)
+    if missing:
+        raise ToolError(
+            "these acceptance criteria have no test that names them: " + ", ".join(missing)
+        )
     today = dt.date.today().isoformat()
     for x in family:
         text = specs[x].path.read_text(encoding="utf-8")
@@ -970,6 +1093,54 @@ def cmd_ship(root: Path, sid: str) -> list[str]:
     except ToolError as exc:  # the status change stands; claims reports the claim STALE later
         print(f"spec_tool: warning: claims not released: {exc}", file=sys.stderr)
     return family
+
+
+def cmd_coverage(root: Path, sid: str) -> tuple[list[str], list[str]]:
+    """Active criteria of the family that no test file names, and those marked manual."""
+    specs, _ = load_specs(root)
+    if sid not in specs:
+        raise ToolError(f"{sid} does not exist")
+    res = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    if res.returncode:
+        raise ToolError("cannot list files with git:\n" + res.stderr)
+    corpus = []
+    for rel in sorted(set(res.stdout.split("\0")) - {""}):
+        parts = Path(rel).parts
+        if parts[0] == "docs" or not any("test" in part.lower() for part in parts):
+            continue
+        try:
+            corpus.append((root / rel).read_text(encoding="utf-8", errors="ignore"))
+        except OSError:  # listed but deleted, or a directory such as a submodule
+            continue
+    text = "\n".join(corpus)
+    family = sorted({sid, *(k for k in specs if is_under(k, sid, specs))}, key=number)
+    missing, manual = [], []
+    for x in family:
+        for c in specs[x].active(CRIT):
+            if "manual check" in c.text.lower():
+                manual.append(c.id)
+            elif not re.search(rf"(?<![\w.]){re.escape(c.id)}(?![\w]|\.\d)", text):
+                missing.append(c.id)
+    return missing, manual
+
+
+def cmd_amend(root: Path, old: str, text: str, reason: str) -> list[str]:
+    """Replace an item of a spec of any status: add, deprecate, and log it, or change nothing."""
+    specs, _ = load_specs(root)
+    owner = specs.get(spec_of(old))
+    if not owner or old not in owner.items:
+        raise ToolError(f"{old} does not exist")
+    saved = owner.path.read_text(encoding="utf-8")
+    try:
+        new_id = cmd_add(root, owner.id, owner.items[old].section, text)
+        cmd_deprecate(root, new_id, [old])
+    except ToolError:
+        write(owner.path, saved)
+        raise
+    today = dt.date.today().isoformat()
+    body = owner.path.read_text(encoding="utf-8").rstrip("\n")
+    write(owner.path, body + f"\n- {today}: {old} replaced by {new_id}: {reason.rstrip('.')}.\n")
+    return [new_id, *cmd_check(root, [str(owner.path)], None)]
 
 
 def claim_ref(sid: str) -> str:
@@ -1012,12 +1183,13 @@ def status_at(root: Path, ref: str, sid: str) -> str | None:
     return None
 
 
-def cmd_claim(root: Path, sid: str, files: list[str]) -> None:
-    status = load_specs(root)[0].get(sid)
-    status = status.meta.get("x-fs-status") if status else None
+def cmd_claim(root: Path, sid: str, files: list[str]) -> list[str]:
+    """Returns the claim it recorded, then where the files differ from section 4."""
+    spec = load_specs(root)[0].get(sid)
+    status = spec.meta.get("x-fs-status") if spec else None
     if status != "approved":
         raise ToolError(f"{sid} is not approved ({status or 'no such spec'}); approve it first")
-    branch = git(root, "rev-parse", "--abbrev-ref", "HEAD").stdout.strip() or "unknown"
+    branch = current_branch(root) or "HEAD"
     # no hostname or user: the ref is visible to everyone who can read origin
     msg = json.dumps(
         {"spec": sid, "branch": branch, "files": files, "date": dt.date.today().isoformat()}
@@ -1025,6 +1197,14 @@ def cmd_claim(root: Path, sid: str, files: list[str]) -> None:
     if not push_new_ref(root, claim_ref(sid), msg):
         current = [c for c in cmd_claims(root) if c.startswith(sid + " ")]
         raise ToolError(f"{sid} is already claimed: " + "; ".join(current))
+    out = [f"claimed {sid} on {branch} at {claim_ref(sid)}: {', '.join(files)}"]
+    claimed = {f.replace("\\", "/").removeprefix("./") for f in files}
+    listed = design_files(spec)
+    if extra := sorted(claimed - listed):
+        out.append("warning: claimed but not in section 4: " + ", ".join(extra))
+    if unclaimed := sorted(listed - claimed):
+        out.append("warning: in section 4 but not claimed: " + ", ".join(unclaimed))
+    return out
 
 
 def cmd_release(root: Path, sids: list[str]) -> None:
@@ -1056,6 +1236,7 @@ def main(argv: list[str] | None = None) -> int:
     chk = sub.add_parser("check")
     chk.add_argument("paths", nargs="*")
     chk.add_argument("--base")
+    chk.add_argument("--reindex", action="store_true")
     dep = sub.add_parser("deprecate")
     dep.add_argument("new")
     dep.add_argument("old", nargs="+")
@@ -1063,7 +1244,11 @@ def main(argv: list[str] | None = None) -> int:
     add.add_argument("id")
     add.add_argument("section", type=int)
     add.add_argument("text")
-    for name in ("approve", "plan", "ship"):
+    amd = sub.add_parser("amend")
+    amd.add_argument("id")
+    amd.add_argument("text")
+    amd.add_argument("--reason", required=True)
+    for name in ("approve", "plan", "coverage", "ship"):
         sub.add_parser(name).add_argument("id")
     cl = sub.add_parser("claim")
     cl.add_argument("id")
@@ -1074,8 +1259,7 @@ def main(argv: list[str] | None = None) -> int:
     root = (args.root or default_root()).resolve()
     try:
         if args.cmd == "new":
-            for path in cmd_new(root, args.title, args.prompt_file, args.parent):
-                print(path.relative_to(root).as_posix())
+            cmd_new(root, args.title, args.prompt_file, args.parent)
         elif args.cmd == "design":
             print(cmd_design(root))
         elif args.cmd == "reindex":
@@ -1083,7 +1267,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "index":
             print(cmd_index(root))
         elif args.cmd == "check":
-            problems = cmd_check(root, args.paths, args.base)
+            problems = cmd_check(root, args.paths, args.base, args.reindex)
             for line in problems:
                 print(line)
             return 1 if problems else 0
@@ -1092,6 +1276,15 @@ def main(argv: list[str] | None = None) -> int:
                 print(line)
         elif args.cmd == "add":
             print(cmd_add(root, args.id, args.section, args.text))
+        elif args.cmd == "amend":
+            print("\n".join(cmd_amend(root, args.id, args.text, args.reason)))
+        elif args.cmd == "coverage":
+            missing, manual = cmd_coverage(root, args.id)
+            for line in [f"missing {c}" for c in missing] + [f"manual {c}" for c in manual]:
+                print(line)
+            if missing:
+                return 1
+            print("every criterion has a test" + (" or a manual check" if manual else ""))
         elif args.cmd == "approve":
             print("approved: " + ", ".join(cmd_approve(root, args.id)))
         elif args.cmd == "plan":
@@ -1099,7 +1292,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "ship":
             print("implemented: " + ", ".join(cmd_ship(root, args.id)))
         elif args.cmd == "claim":
-            cmd_claim(root, args.id, args.files)
+            print("\n".join(cmd_claim(root, args.id, args.files)))
         elif args.cmd == "claims":
             print("\n".join(cmd_claims(root)))
         elif args.cmd == "release":
