@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$(command -v python3 || command -v python)\" \"${CLAUDE_PLUGIN_ROOT}\"/scripts/on_edit.py .tf .tfvars -- terraform fmt"
+            "command": "\"$(for p in python3 python; do $p -c '' 2>/dev/null && command -v $p && break; done)\" \"${CLAUDE_PLUGIN_ROOT}\"/scripts/on_edit.py .tf .tfvars -- terraform fmt"
           }
         ]
       }

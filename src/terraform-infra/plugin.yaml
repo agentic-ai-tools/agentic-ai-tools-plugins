@@ -1,4 +1,4 @@
 name: terraform-infra
-version: 0.2.1
+version: 0.2.2
 description: >-
   Bootstrap and infrastructure repositories: module per shell, deployer-role scope, GitHub OIDC with immutable subjects, apply gates, resilience and edge security rules, and a terraform fmt hook.

@@ -39,7 +39,7 @@
     },
     {
       "name": "python-service",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "description": "FastAPI services and lifecycle modules: the technology stack and design patterns, security and reliability rules, skills for endpoints, ports, and store queries, and a ruff hook on edited Python files.",
       "source": "./plugins/python-service"
     },
@@ -51,7 +51,7 @@
     },
     {
       "name": "terraform-infra",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "description": "Bootstrap and infrastructure repositories: module per shell, deployer-role scope, GitHub OIDC with immutable subjects, apply gates, resilience and edge security rules, and a terraform fmt hook.",
       "source": "./plugins/terraform-infra"
     }

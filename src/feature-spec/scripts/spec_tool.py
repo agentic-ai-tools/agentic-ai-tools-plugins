@@ -36,6 +36,8 @@ MAX_TRIES = 20
 UNION_ATTR = "docs/features/**/index.md merge=union"
 CONFIG = FEATURES / "spec-tool.json"
 # a path part that is a test: tests/, test_x.py, x_test.go, App.spec.tsx; not latest_api.py
+# a test names its criterion in a comment; a fixture string such as "FS-001.6.1" does not count
+COMMENT = r"(?:#|//|--|/\*)"
 TEST_PART = re.compile(r"(?i)(^|[._-])(tests?|spec)([._-]|$)|^__tests__$")
 NOTES = {
     ".gitattributes": "union merge keeps both branches' index lines",
@@ -965,8 +967,8 @@ def plan_prompt(sid: str, specs: dict[str, Spec]) -> str:
         "Make the plan test-first with a red-then-green checkpoint: each step writes its test, "
         "runs it and records that it fails, and only then writes the code. Every step names the "
         "requirement or acceptance criterion IDs it serves, and every acceptance criterion maps "
-        "to a test. Name or comment each test with the criterion ID it verifies, for example "
-        "`# FS-NNN.6.1`, so `ST coverage` can find it. Plan nothing the spec puts out of "
+        "to a test. Put the criterion ID each test verifies in a comment on or above it, for "
+        "example `# FS-NNN.6.1`, so `ST coverage` can find it. Plan nothing the spec puts out of "
         "scope. Where the spec is ambiguous, ask instead of guessing."
     )
     lines.append(DECISION_GATE)
@@ -1000,8 +1002,8 @@ def design_files(s: Spec) -> set[str]:
 
 
 def off_main(root: Path, paths: list[str]) -> bool:
-    """True if any of paths is missing from, or differs from, origin/main."""
-    if git(root, "diff", "--quiet", "origin/main", "--", *paths).returncode:
+    """True if any of paths is missing from, or differs from, origin's default branch."""
+    if git(root, "diff", "--quiet", f"origin/{default_branch(root)}", "--", *paths).returncode:
         return True
     return bool(
         git(root, "ls-files", "--others", "--exclude-standard", "--", *paths).stdout.strip()
@@ -1022,10 +1024,11 @@ def cmd_plan(root: Path, sid: str) -> str:
             "only approved specs are planned; not approved: " + ", ".join(sorted(not_ready))
         )
     out = [f"# Planning prompts for {sid}", ""]
+    main = default_branch(root)
     if off_main(root, [specs[x].rel for x in specs if x == sid or is_under(x, sid, specs)]):
         out += [
-            "WARNING: the spec files differ from origin/main, or there is no origin/main. "
-            "Merge the spec pull request before starting sessions from main.",
+            f"WARNING: the spec files differ from origin/{main}, or there is no origin/{main}. "
+            f"Merge the spec pull request before starting sessions from {main}.",
             "",
         ]
     out += [
@@ -1136,7 +1139,7 @@ def cmd_coverage(root: Path, sid: str) -> tuple[list[str], list[str]]:
         for c in specs[x].active(CRIT):
             if "manual check" in c.text.lower():
                 manual.append(c.id)
-            elif not re.search(rf"(?<![\w.]){re.escape(c.id)}(?![\w]|\.\d)", text):
+            elif not re.search(rf"{COMMENT}[^\n]*?(?<![\w.]){re.escape(c.id)}(?![\w]|\.\d)", text):
                 missing.append(c.id)
     return missing, manual
 
@@ -1169,7 +1172,8 @@ def cmd_claims(root: Path) -> list[str]:
     if res.returncode:
         raise ToolError("cannot read claims on origin:\n" + res.stderr)
     # no main on origin yet is fine: then no claim is stale
-    git(root, "fetch", "--quiet", "origin", "+refs/heads/main:refs/remotes/origin/main")
+    main = default_branch(root)
+    git(root, "fetch", "--quiet", "origin", f"+refs/heads/{main}:refs/remotes/origin/{main}")
     refs = git(root, "for-each-ref", "--format=%(refname)", CLAIMS).stdout.split()
     out: list[str] = []
     owners: dict[str, list[str]] = {}
@@ -1180,7 +1184,7 @@ def cmd_claims(root: Path) -> list[str]:
         except (json.JSONDecodeError, KeyError, TypeError):
             out.append(f"{ref.rsplit('/', 1)[1]}: unreadable claim")
             continue
-        if status_at(root, "origin/main", c["spec"]) in {"implemented", "superseded"}:
+        if status_at(root, f"origin/{main}", c["spec"]) in {"implemented", "superseded"}:
             out.append("STALE " + line)
             continue
         out.append(line)

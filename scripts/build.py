@@ -33,7 +33,10 @@ EVENTS = {
 SOURCE_ENTRIES = {"plugin.yaml", "rules", "skills", "agents", "scripts", "hooks.yaml", "mcp.yaml"}
 CLAUDE_ROOT = '"${CLAUDE_PLUGIN_ROOT}"'
 # Claude Code runs hooks in bash (Git Bash on Windows); stock macOS has python3 but no python.
-CLAUDE_PYTHON = '"$(command -v python3 || command -v python)"'
+# Take the first that runs: Windows puts a Store alias named python3 on PATH that only fails.
+CLAUDE_PYTHON = (
+    "\"$(for p in python3 python; do $p -c '' 2>/dev/null && command -v $p && break; done)\""
+)
 # Cursor runs plugin hooks from the plugin directory; its docs show only relative paths.
 CURSOR_ROOT = "."
 ALWAYS_ON = "context/always-on.md"

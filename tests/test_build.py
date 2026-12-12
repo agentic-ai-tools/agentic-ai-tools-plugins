@@ -55,10 +55,26 @@ def test_hooks_map_to_each_agent(repo: Path) -> None:
     claude = json.loads(files["plugins/demo/hooks/hooks.json"])["hooks"]["PostToolUse"][0]
     assert claude["matcher"] == "Write|Edit"
     assert claude["hooks"][0]["command"] == (
-        '"$(command -v python3 || command -v python)" "${CLAUDE_PLUGIN_ROOT}"/scripts/x.py'
+        build.CLAUDE_PYTHON + ' "${CLAUDE_PLUGIN_ROOT}"/scripts/x.py'
     )
     cursor = json.loads(files["plugins/demo/hooks/cursor.json"])
     assert cursor == {"hooks": {"afterFileEdit": [{"command": "python ./scripts/x.py"}]}}
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="needs a POSIX shell; CI runs it on Linux")
+def test_claude_python_skips_a_python3_that_does_not_run(tmp_path: Path) -> None:
+    # the Windows Store alias: a python3 on PATH that only prints "Python was not found"
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "python3").write_text("#!/bin/sh\necho 'Python was not found' >&2\nexit 1\n")
+    (bin_dir / "python").write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+    for script in bin_dir.iterdir():
+        script.chmod(0o755)
+    env = {"PATH": f"{bin_dir}:/usr/bin:/bin"}
+    res = subprocess.run(
+        ["bash", "-c", f"echo {build.CLAUDE_PYTHON}"], env=env, capture_output=True, text=True
+    )
+    assert res.stdout.strip() == str(bin_dir / "python")
 
 
 def test_manifests_keep_agent_specific_files_apart(repo: Path) -> None:

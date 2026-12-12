@@ -574,7 +574,7 @@ def test_claim_refuses_a_spec_that_is_not_approved(repo: Path) -> None:  # FS-00
     assert claim_refs(repo) == ""
 
 
-def test_claims_on_implemented_specs_are_stale(repo: Path) -> None:  # FS-001.6.4
+def test_claims_on_implemented_specs_are_stale(repo: Path) -> None:  # FS-001.6.11
     x, y = new(repo, "X", "Y")
     fill(x)
     fill(y)
@@ -788,7 +788,8 @@ def test_plan_prompts_name_the_tool_st_and_give_the_path_once(repo: Path) -> Non
     assert "FS-NNN.6.1" in out  # the test-naming convention
 
 
-def test_coverage_lists_criteria_without_a_test(repo: Path, capsys) -> None:  # FS-004.6.17
+def test_coverage_lists_criteria_without_a_test(repo: Path, capsys) -> None:
+    # FS-004.6.17, FS-004.6.19
     (path,) = new(repo, "Thing")
     fill(path)
     text = path.read_text(encoding="utf-8").replace(
@@ -800,7 +801,9 @@ def test_coverage_lists_criteria_without_a_test(repo: Path, capsys) -> None:  # 
     )
     path.write_text(text, encoding="utf-8")
     (repo / "tests").mkdir()
-    (repo / "tests/test_a.py").write_text("# FS-001.6.1\n# FS-001.6.10\n", encoding="utf-8")
+    # fixture IDs are built, so no comment in this file names a real criterion
+    one, two, ten = (f"FS-001.6.{n}" for n in (1, 2, 10))
+    (repo / "tests/test_a.py").write_text(f"# {one}\n# {ten}\n", encoding="utf-8")
     git(repo, "add", "tests/test_a.py")
     (repo / "CHANGELOG.md").write_text("Fixes FS-001.6.2.\n", encoding="utf-8")
     assert st.cmd_coverage(repo, "FS-001") == (["FS-001.6.2"], ["FS-001.6.3"])
@@ -808,10 +811,37 @@ def test_coverage_lists_criteria_without_a_test(repo: Path, capsys) -> None:  # 
     out = capsys.readouterr().out
     assert "missing FS-001.6.2" in out and "manual FS-001.6.3" in out
     (repo / "src").mkdir()
-    (repo / "src/latest_api.py").write_text("# FS-001.6.2\n", encoding="utf-8")  # not a test
+    (repo / "src/latest_api.py").write_text(f"# {two}\n", encoding="utf-8")  # not a test
     assert st.main(["--root", str(repo), "coverage", "FS-001"]) == 1
-    (repo / "src/App.spec.tsx").write_text("// FS-001.6.2\n", encoding="utf-8")  # untracked
+    (repo / "tests/test_c.py").write_text(f'ID = "{two}"\n', encoding="utf-8")  # no comment
+    assert st.main(["--root", str(repo), "coverage", "FS-001"]) == 1
+    (repo / "src/App.spec.tsx").write_text(f"// {two}\n", encoding="utf-8")  # untracked
     assert st.main(["--root", str(repo), "coverage", "FS-001"]) == 0
+
+
+def test_claims_and_plan_follow_a_default_branch_other_than_main(repo: Path) -> None:
+    # FS-001.6.11
+    x, y = new(repo, "X", "Y")
+    fill(x)
+    fill(y)
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "specs")
+    git(repo, "push", "-q", "origin", "HEAD:master")
+    git(repo, "fetch", "-q", "origin")
+    git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/master")
+    assert "WARNING" not in st.cmd_plan(repo, "FS-001")
+    st.cmd_claim(repo, "FS-001", ["app/main.py"])
+    st.cmd_claim(repo, "FS-002", ["app/main.py"])
+    x.write_text(
+        x.read_text(encoding="utf-8").replace("x-fs-status: approved", "x-fs-status: implemented"),
+        encoding="utf-8",
+    )
+    git(repo, "commit", "-qam", "ship x")
+    git(repo, "push", "-q", "origin", "HEAD:master")
+    seen = st.cmd_claims(repo)
+    stale = [c for c in seen if c.startswith("STALE ")]
+    assert len(stale) == 1 and stale[0].startswith("STALE FS-001 on ")
+    assert not any(c.startswith("OVERLAP") for c in seen)
 
 
 def test_settings_with_wrong_value_types_are_refused(repo: Path) -> None:  # FS-004.6.18

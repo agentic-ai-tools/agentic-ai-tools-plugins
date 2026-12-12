@@ -9,7 +9,7 @@ x-fs-repo: agentic-ai-tools-plugins
 x-fs-requirement: "ADR-029"
 x-fs-parent: ""
 x-fs-depends-on: [FS-001]
-x-fs-deprecates: [FS-001.3.1, FS-001.6.1, FS-004.3.4, FS-004.3.5, FS-004.3.10, FS-004.6.4, FS-004.6.5, FS-004.6.10]
+x-fs-deprecates: [FS-001.3.1, FS-001.6.1, FS-004.3.4, FS-004.3.5, FS-004.3.10, FS-004.6.4, FS-004.6.5, FS-004.6.10, FS-004.3.17, FS-004.6.17]
 x-fs-created: "2026-12-11"
 ---
 
@@ -73,7 +73,9 @@ The plugin's design is ADR-029. This spec changes only the `feature-spec` plugin
 - **FS-004.3.15** When the repository root holds a markdownlint config (`.markdownlint*` or `.markdownlint-cli2.*`, but not a name ending in `ignore`), a pymarkdown config (`.pymarkdown*`), or a `[tool.pymarkdown]` table in `pyproject.toml`, and that file does not already contain `front_matter_title` or `front-matter`, `spec_tool.py new` prints a warning that names the file and says that the documents it writes start with YAML front matter. For a pymarkdown config it advises enabling `extensions.front-matter.enabled`. For a markdownlint config it advises setting MD025's `front_matter_title` to `""`.
 - **FS-004.3.16** `spec_tool.py check --reindex` rewrites `docs/features/index.md` and `docs/features/prompts/index.md` before it checks, and neither creates nor changes `docs/index.md`. The edit hook runs `check --reindex` on the edited file, so a changed `description` does not block the edit.
 - **FS-004.3.17** `spec_tool.py coverage FS-NNN` prints each active acceptance criterion of the spec and of its descendants whose ID matches `(?<![\w.])<ID>(?![\w]|\.\d)` in no test file, that is, no file that `git ls-files --cached --others --exclude-standard` lists outside `docs/` and whose path has a part that is `__tests__`, or that holds `test`, `tests`, or `spec` at its start or end or between `.`, `_`, or `-`, in any case. A criterion whose text contains `manual check` is printed as manual, not as missing. It exits non-zero when one is missing.
+  > Deprecated by [FS-004.3.19](FS-004-feature-spec-0-5-0-fixes-from-the-field-report.md) on 2026-12-12.
 - **FS-004.3.18** When `docs/features/spec-tool.json` gives `design` a value that is not a string, or `spec_dirs` a value that is not a list of strings, `spec_tool.py design` and `spec_tool.py index` exit non-zero with a message that names the key.
+- **FS-004.3.19** `spec_tool.py coverage FS-NNN` prints each active acceptance criterion of the spec and of its descendants whose ID matches `(?<![\w.])<ID>(?![\w]|\.\d)` after a comment marker (`#`, `//`, `--`, or `/*`) on the same line, in no test file, that is, no file that `git ls-files --cached --others --exclude-standard` lists outside `docs/` and whose path has a part that is `__tests__`, or that holds `test`, `tests`, or `spec` at its start or end or between `.`, `_`, or `-`, in any case. A criterion whose text contains `manual check` is printed as manual, not as missing. It exits non-zero when one is missing.
 
 ## 4. Design
 
@@ -99,7 +101,7 @@ Files this work edits:
 
 **Portable commands (FS-004.3.9).** This replaces FS-001.3.1. The resolve line keeps a fresh session able to find the tool, which is the reason for FS-001.3.1, and a committed plan stays valid on another machine.
 
-**Coverage (FS-004.3.10, FS-004.3.11).** The convention is that a test names the criterion ID it verifies, in its name or a comment, for example `# FS-NNN.6.1`. The plan prompt and the skills state it, always with the `FS-NNN` placeholder. `coverage` scans only test files, so the spec, the skills, the generated `plugins/` copy, and changelog lines that cite an ID do not count. Untracked files count, so tests written but not yet committed count. A criterion that FS-001's specs mark as "A manual check" stays shippable. `ship` stays in the last pull request, so `main` never holds a merged feature as `approved`. After that, `amend` changes the spec.
+**Coverage (FS-004.3.10, FS-004.3.11).** The convention is that a test names the criterion ID it verifies in a comment, for example `# FS-NNN.6.1`, so an ID in test data does not count. The plan prompt and the skills state it, always with the `FS-NNN` placeholder. `coverage` scans only test files, so the spec, the skills, the generated `plugins/` copy, and changelog lines that cite an ID do not count. Untracked files count, so tests written but not yet committed count. A criterion that FS-001's specs mark as "A manual check" stays shippable. `ship` stays in the last pull request, so `main` never holds a merged feature as `approved`. After that, `amend` changes the spec.
 
 **Amend (FS-004.3.13).** It composes FS-001's `add` and `deprecate`. The new item did not exist at the base, so the immutable-text rule of FS-003.3.8, which compares items that exist at the base, does not apply to it. When the new item is a requirement, `check` then reports that it has no criterion, and the agent adds one with `add` or `amend`.
 
@@ -133,7 +135,9 @@ Files this work edits:
 - **FS-004.6.15** Verifies FS-004.3.15. A test with a `.pymarkdown.json`, and another with `[tool.pymarkdown]` in `pyproject.toml`, asserts that `new` prints the warning with the file name and the pymarkdown setting. A test with a `.markdownlint.json` asserts the MD025 setting. A repository with neither, or with only a `.markdownlintignore` and a `.markdownlint.json` that already sets `front_matter_title`, gets no warning.
 - **FS-004.6.16** Verifies FS-004.3.16. A test deletes `docs/index.md`, changes a spec's `description`, runs `check --reindex` on the file, and asserts exit 0, the new description in `docs/features/index.md`, and that `docs/index.md` is still absent. A test asserts that the edit hook's command in `hooks.yaml` passes `--reindex`.
 - **FS-004.6.17** Verifies FS-004.3.17. A test with criteria `.6.1`, `.6.2`, `.6.10`, and a manual-check `.6.3`, and a tracked `tests/test_a.py` that names `.6.1` and `.6.10`, asserts that `coverage` reports `.6.2` missing and `.6.3` manual and exits non-zero. A mention of `.6.2` in `docs/`, in `CHANGELOG.md`, or in `src/latest_api.py` does not count. Once an untracked `src/App.spec.tsx` names `.6.2`, it exits 0.
+  > Deprecated by [FS-004.6.19](FS-004-feature-spec-0-5-0-fixes-from-the-field-report.md) on 2026-12-12.
 - **FS-004.6.18** Verifies FS-004.3.18. A test asserts that `design` refuses `{"design": true}` and that `index` refuses `{"spec_dirs": "specs"}`, each with a message that names the key.
+- **FS-004.6.19** Verifies FS-004.3.19. A test with criteria `.6.1`, `.6.2`, `.6.10`, and a manual-check `.6.3`, and a tracked `tests/test_a.py` whose comments name `.6.1` and `.6.10`, asserts that `coverage` reports `.6.2` missing and `.6.3` manual and exits non-zero. A mention of `.6.2` in `docs/`, in `CHANGELOG.md`, in a comment in `src/latest_api.py`, or in a string in `tests/test_c.py` does not count. Once a comment in an untracked `src/App.spec.tsx` names `.6.2`, it exits 0.
 
 ## 7. Decomposition and dependencies
 
@@ -147,6 +151,7 @@ None.
 
 - FS-001.3.1 and FS-001.6.1, by FS-004.3.9 and FS-004.6.9: an absolute path in every command breaks after a plugin update, on another machine, and in a committed plan. Prompts now name the tool `ST` and give the local path once.
 - FS-004.3.4, FS-004.3.5, FS-004.3.10 and their criteria FS-004.6.4, FS-004.6.5, FS-004.6.10, by FS-004.3.15 to FS-004.3.17 and FS-004.6.15 to FS-004.6.17: findings of the code review after 0.5.0. The lint warning skips ignore files and configs that already allow front matter, the edit hook no longer recreates `docs/index.md`, and coverage counts `.spec.` files and not names like `latest`.
+- FS-004.3.17 and FS-004.6.17, by FS-004.3.19 and FS-004.6.19 (repository audit): coverage counts an ID only in a comment, so test data such as fixture IDs does not pass for a real criterion.
 
 ## 10. Changelog
 
@@ -160,3 +165,5 @@ None.
 - 2026-12-12: FS-004.6.5 replaced by FS-004.6.16: review: verifies FS-004.3.16.
 - 2026-12-12: FS-004.6.10 replaced by FS-004.6.17: review: verifies FS-004.3.17.
 - 2026-12-12: FS-004.3.18 and FS-004.6.18 added: review: settings values are type-checked.
+- 2026-12-12: FS-004.3.17 replaced by FS-004.3.19: audit: an ID in test data is not a test.
+- 2026-12-12: FS-004.6.17 replaced by FS-004.6.19: audit: verifies FS-004.3.19.
