@@ -8,8 +8,8 @@ x-fs-status: approved
 x-fs-repo: agentic-ai-tools-plugins
 x-fs-requirement: "ADR-029"
 x-fs-parent: ""
-x-fs-depends-on: [FS-001]
-x-fs-deprecates: []
+x-fs-depends-on: [FS-001, FS-004]
+x-fs-deprecates: [FS-002.3.7, FS-002.6.7]
 x-fs-created: "2026-12-04"
 ---
 
@@ -51,6 +51,8 @@ The rule this spec makes mechanical: the spec states requirements, and is approv
 - **FS-002.3.5** The `spec-reviewer` agent reports `PLAN <item or section>: <reason>` for numbered implementation steps, a task list, a build order, or a code block in a spec. The `write-spec` skill fixes each one in place.
 - **FS-002.3.6** `spec_tool.py claim FS-NNN --plan <file> --files <files>` needs `--plan` as well as the `--files` it needs today. It refuses, and pushes no ref and writes no file, when the spec is not approved (FS-001.3.3) or when the plan file does not name every active requirement and acceptance criterion ID of the spec. It reports every reason it refuses. Otherwise it pushes the claim ref, and only then copies the plan file to `docs/features/plans/FS-NNN.md`.
 - **FS-002.3.7** Every prompt that `spec_tool.py plan` prints for a spec with active acceptance criteria, an integration prompt for a parent included, has a claim command in the form `claim FS-NNN --plan <plan file> --files <files>`, using the tool path of FS-001.3.1. The prompt tells the session to pass the plan file that the user approved in plan mode, to remove any secret, account ID, or internal host name from that file before `claim` copies it, and to commit `docs/features/plans/FS-NNN.md` with the code.
+  > Deprecated by [FS-002.3.8](FS-002-specs-state-requirements-a-committed-plan-gates-the-build.md) on 2026-12-11.
+- **FS-002.3.8** Every prompt that `spec_tool.py plan` prints for a spec with active acceptance criteria, an integration prompt for a parent included, has a claim command in the form `ST claim FS-NNN --plan <plan file> --files <files>`, with `ST` defined as FS-004.3.9 gives. The prompt tells the session to pass the plan file that the user approved in plan mode, to remove any secret, account ID, or internal host name from that file before `claim` copies it, and to commit `docs/features/plans/FS-NNN.md` with the code.
 
 ## 4. Design
 
@@ -95,10 +97,12 @@ Files this work edits:
 - **FS-002.6.5** Verifies FS-002.3.5. A manual check: given a fixture spec whose section 4 lists numbered build steps, the reviewer returns a `PLAN` line for section 4.
 - **FS-002.6.6** Verifies FS-002.3.6. A test asserts that `claim` on a `draft` spec, with a plan that omits one criterion ID, exits non-zero, names both reasons, pushes no ref, and writes no file. A plan that names `FS-NNN.3.10` but not `FS-NNN.3.1` also fails. With an approved spec and a complete plan, the claim ref exists and `docs/features/plans/FS-NNN.md` equals the plan file.
 - **FS-002.6.7** Verifies FS-002.3.7. A test asserts that the prompts `plan` prints for a leaf spec, and for a parent with its own criteria, contain `claim FS-NNN --plan`, name `docs/features/plans/FS-NNN.md`, and say to remove secrets from the plan.
+  > Deprecated by [FS-002.6.8](FS-002-specs-state-requirements-a-committed-plan-gates-the-build.md) on 2026-12-11.
+- **FS-002.6.8** Verifies FS-002.3.8. A test asserts that the prompts `plan` prints for a leaf spec, and for a parent with its own criteria, contain `ST claim FS-NNN --plan`, name `docs/features/plans/FS-NNN.md`, and say to remove secrets from the plan.
 
 ## 7. Decomposition and dependencies
 
-Depends on FS-001, which changes the same `claim` and `plan` code and adds `approve`, the command the guard's message names.
+Depends on FS-001, which changes the same `claim` and `plan` code and adds `approve`, the command the guard's message names, and on FS-004, which sets the `ST` command form the claim command uses.
 
 ## 8. Open questions
 
@@ -106,9 +110,10 @@ None.
 
 ## 9. Deprecations
 
-None.
+- FS-002.3.7 and FS-002.6.7, by FS-002.3.8 and FS-002.6.8: they cited the absolute tool path of FS-001.3.1, which FS-004.3.9 deprecates. The claim command now uses the `ST` form.
 
 ## 10. Changelog
 
 - 2026-12-04: created.
 - 2026-12-04: approved.
+- 2026-12-11: FS-002.3.7 and FS-002.6.7 replaced for the `ST` command form of FS-004.

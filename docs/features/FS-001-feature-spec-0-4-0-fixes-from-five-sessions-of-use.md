@@ -50,6 +50,7 @@ The plugin's design is ADR-029 and the plugin catalog in the design bundle. This
 ## 3. Requirements
 
 - **FS-001.3.1** Each prompt that `spec_tool.py plan` prints names the tool as `python "<path>"`, where `<path>` is the absolute POSIX path of the `spec_tool.py` that printed it, in its `claims`, `claim`, and `release` commands and in a line that gives the `check` and `ship` commands for the spec.
+  > Deprecated by [FS-004.3.9](FS-004-feature-spec-0-5-0-fixes-from-the-field-report.md) on 2026-12-11.
 - **FS-001.3.2** `spec_tool.py approve FS-NNN` sets `x-fs-status` from `draft` to `approved` in the spec and in each of its descendant specs, and adds a changelog line `- <date>: approved.` to each. It first runs, on those specs only, every check that `check` runs on an approved spec, the version check of FS-001.3.6 included. If one of them fails, or a spec in the set is not `draft`, it changes no file and exits non-zero with every problem found.
 - **FS-001.3.3** `spec_tool.py claim FS-NNN` refuses, exits non-zero, and pushes no ref, when the spec's `x-fs-status` is not `approved`.
 - **FS-001.3.4** `spec_tool.py claims` prints `STALE` at the start of each claim whose spec is `implemented` or `superseded` in `origin/main`, and leaves stale claims out of its `OVERLAP` lines.
@@ -102,6 +103,7 @@ Skills and agents:
 ## 6. Acceptance criteria
 
 - **FS-001.6.1** Verifies FS-001.3.1. A test runs `plan` on a fixture repository and asserts that the prompt contains `python "<absolute POSIX path of spec_tool.py>"` followed by each of `claims`, `claim`, `release`, `check`, and `ship`.
+  > Deprecated by [FS-004.6.9](FS-004-feature-spec-0-5-0-fixes-from-the-field-report.md) on 2026-12-11.
 - **FS-001.6.2** Verifies FS-001.3.2. A test approves a draft parent with a child and a grandchild, and asserts that all three are `approved` with an `approved.` changelog line. A second test leaves a template placeholder in the grandchild and asserts a non-zero exit, that the output names the placeholder, and that no file changed. A third test approves a child alone and asserts that its parent stays `draft`.
 - **FS-001.6.3** Verifies FS-001.3.3. A test with a local bare repository as `origin` asserts that `claim` on a `draft` spec exits non-zero and that no ref exists under `refs/feature-specs/claims/` on `origin`.
 - **FS-001.6.4** Verifies FS-001.3.4. A test claims two specs that name the same file, then pushes to the bare `origin`'s `main` a commit that makes one of them `implemented`. It asserts that `claims` prints `STALE` only for that spec's claim and prints no `OVERLAP` line.
