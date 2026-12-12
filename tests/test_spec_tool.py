@@ -978,3 +978,27 @@ def test_percent_encoded_link_and_placeholder_in_title(repo: Path) -> None:
     path.write_text(path.read_text(encoding="utf-8").replace(
         "Customers need it.", "See [f](my%20file.md)."), encoding="utf-8")  # fmt: skip
     assert st.check_all(repo) == []
+
+
+def test_every_plan_prompt_points_to_the_wave_completion_choices(repo: Path) -> None:
+    # FS-008.6.6
+    (parent,) = new(repo, "Parent")
+    first, second = new(repo, "First", "Second", parent="FS-001")
+    (leaf,) = new(repo, "Leaf")
+    for p, deps in ((parent, "[]"), (first, "[]"), (second, "[FS-002]"), (leaf, "[]")):
+        fill(p, depends=deps)
+    text = parent.read_text(encoding="utf-8").replace(
+        "- **FS-001.3.1** The service stores the thing.\n"
+        "- **FS-001.3.2** The service returns the thing.\n",
+        "Held by the child specs.\n",
+    )
+    parent.write_text(text.replace("Verifies FS-001.3.1 and FS-001.3.2.", "Verifies FS-002.3.1."))
+    assert st.check_all(repo) == []
+    family, alone = st.cmd_plan(repo, "FS-001"), st.cmd_plan(repo, "FS-004")
+    assert "## Wave 2" in family and "## Integration" in family
+    prompts = [b.split("```")[0] for out in (family, alone) for b in out.split("```text")[1:]]
+    assert len(prompts) == 4  # two waves, the integration prompt, and the leaf
+    for prompt in prompts:
+        for needle in ("`Verify`", "`Review`", "`Next wave`", "`Ship`", "`plan-spec`"):
+            assert needle in prompt
+        assert prompt.count(ABS) == 1
