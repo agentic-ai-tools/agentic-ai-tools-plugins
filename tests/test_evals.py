@@ -11,6 +11,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import build  # noqa: E402
+
 import evals  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -189,6 +190,34 @@ def test_run_writes_a_scrubbed_report(repo: Path, fake_claude) -> None:
         state["result"], state["returncode"] = bad, code
         assert evals.main(["run", "--plugin", "demo"], root=repo) == 1
         assert not (repo / "evals/reports/demo.json").exists()
+
+
+def test_run_resumes_estimates_and_stops_on_api_errors(repo: Path, fake_claude, capsys) -> None:
+    # FS-011.6.9
+    calls, state = fake_claude
+    full_cases(repo)
+    built(repo)
+    errored = sample_result()
+    errored["cases"][0]["runs"] = [{"error": "API Error: usage limit reached"}]
+    state["result"], state["returncode"] = errored, 1
+    assert evals.main(["run"], root=repo) == 1
+    out = capsys.readouterr().out
+    assert "1 runs ended on an API error" in out and "usage limit reached" in out
+    assert "run the same command again" in out
+    assert not (repo / "evals/reports/demo.json").exists()
+
+    state["result"], state["returncode"] = sample_result(), 0
+    assert evals.main(["run"], root=repo) == 0
+    calls.clear()
+    capsys.readouterr()
+    assert evals.main(["run"], root=repo) == 0
+    assert calls == [] and "report is current; skipped" in capsys.readouterr().out
+
+    cases = len(evals.cases(repo / "plugins/demo"))
+    assert evals.main(["run", "--force", "--dry-run"], root=repo) == 0
+    out = capsys.readouterr().out
+    assert calls == [] and f"demo: {cases * 2} case runs, about $0.42" in out
+    assert evals.main(["run", "--force"], root=repo) == 0 and len(calls) == 1
 
 
 def test_fingerprint_ignores_version_only(repo: Path) -> None:

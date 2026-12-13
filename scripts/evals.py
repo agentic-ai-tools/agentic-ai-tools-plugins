@@ -1,10 +1,12 @@
 """Run plugin eval cases locally, and check the committed reports in CI.
 
-python scripts/evals.py run [--plugin NAME ...] [-j N]   # agent runs on your own login
+python scripts/evals.py run [--plugin NAME ...] [-j N] [--dry-run] [--force]   # on your own login
 python scripts/evals.py fingerprint NAME
 python scripts/evals.py check                             # no network, no key, no agent CLI
 
 A report is current only while the plugin's generated files are unchanged since its run.
+`run` skips a plugin whose report is current for the target (unless --force), so after a run
+stops on a usage limit, the same command resumes with the plugins still to do.
 """
 
 from __future__ import annotations
@@ -205,6 +207,13 @@ def run_claude(root: Path, plugin: str, config: dict, concurrency: int | None) -
         proc = subprocess.run(cmd, text=True)
         shutil.rmtree(plugin_dir / "evals" / "results", ignore_errors=True)
         result = json.loads(result_file.read_text(encoding="utf-8")) if result_file.exists() else {}
+    if failed := run_errors(result):
+        raise EvalError(
+            f"{plugin}: {len(failed)} runs ended on an API error, such as: {failed[0]}\n"
+            "Stopped; no report for this plugin. Reports already written are kept. If this is"
+            " your usage limit, run the same command again once it resets: plugins with a"
+            " current report are skipped."
+        )
     if proc.returncode or not result or result.get("partial"):
         reason = result.get("partialReason") or f"exit {proc.returncode}"
         raise EvalError(
@@ -237,21 +246,69 @@ def run_claude(root: Path, plugin: str, config: dict, concurrency: int | None) -
     }
 
 
+def run_errors(result) -> list[str]:
+    """Every truthy `error` field in the result: runs that ended on an API error."""
+    if isinstance(result, list):
+        return [e for item in result for e in run_errors(item)]
+    if not isinstance(result, dict):
+        return []
+    found = [str(result["error"])] if result.get("error") else []
+    return found + [e for k, v in result.items() if k != "error" for e in run_errors(v)]
+
+
 TARGETS = {"claude": run_claude}
 
 
-def run(root: Path, names: list[str], ides: list[str], concurrency: int | None) -> None:
+def cost_per_run(root: Path) -> float | None:
+    """US dollars per case run (both arms), from the reports already committed."""
+    cost = count = 0.0
+    for path in (root / REPORTS).glob("*.json"):
+        for t in json.loads(path.read_text(encoding="utf-8")).get("targets", []):
+            if t.get("cost_usd") and t.get("cases_total"):
+                cost += t["cost_usd"]
+                count += t["cases_total"] * t["runs"]
+    return cost / count if count else None
+
+
+def run(
+    root: Path,
+    names: list[str],
+    ides: list[str],
+    concurrency: int | None,
+    force: bool = False,
+    dry_run: bool = False,
+) -> None:
     config = load_config(root)
+    rate = cost_per_run(root)
+    todo = []
     for plugin in names or plugins(root):
-        path = root / REPORTS / f"{plugin}.json"
         current = fingerprint(root, plugin)
+        path = root / REPORTS / f"{plugin}.json"
         old = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
         kept = old.get("targets", []) if old.get("fingerprint") == current else []
-        new = []
-        for target in config["targets"]:
-            if ides and target["ide"] not in ides:
-                continue
-            new.append(TARGETS[target["ide"]](root, plugin, config, concurrency))
+        have = {(e["ide"], e["format"]) for e in kept}
+        wanted = [t for t in config["targets"] if not ides or t["ide"] in ides]
+        if not force:
+            wanted = [t for t in wanted if (t["ide"], t["format"]) not in have]
+        if not wanted:
+            print(f"{plugin}: report is current; skipped (--force runs it again)")
+            continue
+        n = len(cases(root / "plugins" / plugin)) * settings(config, plugin)["runs"] * len(wanted)
+        todo.append((plugin, current, path, kept, wanted, n))
+    total = sum(n for *_, n in todo)
+    for plugin, *_, n in todo:
+        print(f"{plugin}: {n} case runs" + (f", about ${n * rate:.2f}" if rate else ""))
+    if todo:
+        print(
+            f"total: {total} case runs, each also run without the plugin"
+            + (f"; about ${total * rate:.2f} at API prices" if rate else "")
+            + ", from past reports. A subscription draws on its usage limit instead:"
+            " compare with /usage in Claude Code."
+        )
+    if dry_run:
+        return
+    for plugin, current, path, kept, wanted, _ in todo:
+        new = [TARGETS[t["ide"]](root, plugin, config, concurrency) for t in wanted]
         done = {(e["ide"], e["format"]) for e in new}
         entries = [e for e in kept if (e["ide"], e["format"]) not in done] + new
         text = build.dump_json({"plugin": plugin, "fingerprint": current, "targets": entries})
@@ -269,6 +326,8 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     run_p.add_argument("--plugin", action="append", default=[])
     run_p.add_argument("--ide", action="append", default=[], choices=sorted(TARGETS))
     run_p.add_argument("-j", "--concurrency", type=int)
+    run_p.add_argument("--force", action="store_true", help="run plugins whose report is current")
+    run_p.add_argument("--dry-run", action="store_true", help="print the estimate and stop")
     fp = sub.add_parser("fingerprint", help="print a plugin's fingerprint")
     fp.add_argument("plugin")
     sub.add_parser("check", help="fail on a missing, stale, or failing report")
@@ -277,7 +336,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         if args.command == "fingerprint":
             print(fingerprint(root, args.plugin))
         elif args.command == "run":
-            run(root, args.plugin, args.ide, args.concurrency)
+            run(root, args.plugin, args.ide, args.concurrency, args.force, args.dry_run)
         else:
             found = check(root)
             for line in found:

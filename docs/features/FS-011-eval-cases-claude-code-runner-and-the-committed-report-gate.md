@@ -47,6 +47,7 @@ No test today checks what a plugin does to the agent. `claude plugin eval` runs 
 - **FS-011.3.6** `python scripts/evals.py check` makes no network call, needs no credential or agent CLI, and exits non-zero naming the plugin and reason for each of: no report; a report whose fingerprint differs from the current one, with the command to run again; a target required by `src/evals.yaml` missing from the report; an overall score under the plugin's threshold; a baseline delta under `min_delta`; a case tagged `security` with a score under 1.0; and each finding of FS-011.3.2. CI runs it on every pull request and every push to `main`.
 - **FS-011.3.7** `src/evals.yaml` holds defaults for `model`, `judge_model`, `runs`, `max_cost_usd`, `threshold`, and `min_delta`, a `targets` list of `ide` and `format` pairs, and an optional `plugins:` map that overrides `threshold` or `min_delta` per plugin. `check` refuses an unknown key and a plugin name that is not under `src/`.
 - **FS-011.3.8** Every plugin under `src/` has eval cases that pass `check` on the Claude Code target, and `AGENTS.md` lists `python scripts/evals.py run` and `python scripts/evals.py check` under Commands, with a line that a pull request changing a plugin commits that plugin's new report.
+- **FS-011.3.9** `run` skips a plugin whose report is current for each target it would run, unless given `--force`, so that after a run stops, the same command resumes with the plugins still to do. Before it runs anything, it prints, per plugin and in total, the number of case runs, and a cost in US dollars estimated from the cost per case run in the reports already present. `--dry-run` prints that estimate and runs nothing. When any run in the result has an `error` field, such as on a reached usage limit, `run` writes no report for that plugin, stops, prints the error count and the first error, and says to run the same command again once the limit resets.
 
 ## 4. Design
 
@@ -78,6 +79,7 @@ The fingerprint covers the generated output, not `src/`, so a change in `scripts
 - **FS-011.6.6** Verifies FS-011.3.6. A test asserts that `check` exits non-zero with the plugin and reason for each case listed in FS-011.3.6, and exits 0 for a current, passing report, with network access blocked by a socket stub that raises.
 - **FS-011.6.7** Verifies FS-011.3.7. A test asserts that `check` refuses `src/evals.yaml` with an unknown key and with an override for a plugin that does not exist.
 - **FS-011.6.8** Verifies FS-011.3.8. A test asserts that every plugin under `src/` has an `evals/` folder and that `AGENTS.md` names both commands. `python scripts/evals.py check` exits 0 on the committed repository.
+- **FS-011.6.9** Verifies FS-011.3.9. With the fake, a test asserts that a result with a run `error` exits non-zero with the count, the error, and the resume advice and writes no report; that a second `run` with a current report calls nothing and says it skipped; and that `--force --dry-run` prints the estimate and calls nothing, while `--force` runs again.
 
 ## 7. Decomposition and dependencies
 
