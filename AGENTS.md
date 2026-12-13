@@ -9,6 +9,7 @@ python -m pip install -e ".[dev]"
 python scripts/build.py          # regenerate; commit the result with the source change
 python scripts/build.py --check  # what CI runs
 python scripts/check_version.py  # versions are the next ones after origin/main
+python scripts/check_security.py # hook allowlist, no network or secrets, no hidden text in src/
 python -m pytest
 python -m ruff format . && python -m ruff check .
 ```

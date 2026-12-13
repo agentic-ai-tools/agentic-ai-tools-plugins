@@ -2,6 +2,10 @@
 
 Each merge to `main` is a release, named for the marketplace version, with a section here.
 
+## 1.2.0
+
+- CI: static plugin security gate (FS-010), run on every pull request, forks included, with no secret. `claude plugin validate --strict` checks the marketplace and every plugin, with a pinned Claude Code CLI, so the validator test in `tests/test_build.py` no longer skips in CI. `scripts/check_security.py` checks `src/`: hook commands use only allowlisted local tools and never `curl`, `wget`, `pip install`, or `npx` without `--no-install`; scripts import no network module and read no secret environment variable; no file holds a credential pattern; `mcp.yaml` `env` and `headers` values are `${NAME}` references; Markdown and YAML hold no zero-width or bidirectional characters and no HTML comments. Cisco `skill-scanner`, pinned and with offline analyzers only, fails on any high or critical finding in skills, rule skills, and agents.
+
 ## 1.1.0
 
 - Releases: every merge to `main` is a release. Once CI passes on `main`, the `Release` workflow creates the GitHub release `v<marketplace version>` with this file's section as its notes, and a `<plugin>-v<version>` tag for each plugin version without one (`scripts/release.py`).
