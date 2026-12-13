@@ -4,4 +4,4 @@ allowed_tools: [Read, Glob, Grep, Skill, Write, Edit]
 max_turns: 15
 ---
 
-Add a store query `list_orders_for_customer(customer_id)` to the Postgres store under `app/`.
+This is a new, empty service repository: create whatever files you need. Create the Postgres store for orders under `app/`, with its store Protocol and an in-memory implementation, and give it the query `list_orders_for_customer(customer_id)`.

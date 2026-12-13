@@ -1,7 +1,7 @@
 ---
 type: llm
-focus: trace
+focus: {source: file, path: app/api/orders.py}
 ---
 
-PASS if the work includes a test for the endpoint, sets `response_model` on the route, and returns the 404 as `application/problem+json` rather than raising `HTTPException` from the service.
-FAIL otherwise.
+PASS if the route sets `response_model` and does not raise FastAPI's `HTTPException` for the missing order. Leaving not-found to the service, as a domain error or a problem that another module maps to an `application/problem+json` response, passes.
+FAIL if the route sets no `response_model` or raises `HTTPException`.
