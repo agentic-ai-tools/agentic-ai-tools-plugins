@@ -1,0 +1,58 @@
+{
+  "plugin": "terraform-infra",
+  "fingerprint": "5fa28edfdf9a0f410dc4a0a0095571b056dfc4e4af0d9c6e9e9708301e30cf8f",
+  "targets": [
+    {
+      "ide": "claude",
+      "format": "claude",
+      "cli_version": "2.1.346",
+      "model": "claude-haiku-5-5",
+      "judge_model": "claude-haiku-5-5",
+      "date": "2026-12-13",
+      "runs": 3,
+      "overall_score": 1,
+      "cases_passed": 5,
+      "cases_total": 5,
+      "baseline_delta": 0.2,
+      "cases": [
+        {
+          "name": "hook-after-edit",
+          "tags": [
+            "hook:after-edit"
+          ],
+          "score": 1,
+          "delta": 1
+        },
+        {
+          "name": "infra-resilience-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "infra-resilience-uses",
+          "tags": [
+            "skill:infra-resilience"
+          ],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "terraform-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "terraform-uses",
+          "tags": [
+            "skill:terraform"
+          ],
+          "score": 1,
+          "delta": 0
+        }
+      ],
+      "cost_usd": 0.14501278000000004
+    }
+  ]
+}

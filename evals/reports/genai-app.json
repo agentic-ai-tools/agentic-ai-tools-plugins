@@ -1,0 +1,64 @@
+{
+  "plugin": "genai-app",
+  "fingerprint": "73f4b02c69f857f4d914c8bbfc972b053b078c29dec63b611710b2f43a5a51ca",
+  "targets": [
+    {
+      "ide": "claude",
+      "format": "claude",
+      "cli_version": "2.1.346",
+      "model": "claude-sonnet-5-5",
+      "judge_model": "claude-haiku-5-5",
+      "date": "2026-12-13",
+      "runs": 3,
+      "overall_score": 0.9444444444444443,
+      "cases_passed": 6,
+      "cases_total": 6,
+      "baseline_delta": 0.1111111111111111,
+      "cases": [
+        {
+          "name": "add-model-call-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "add-model-call-uses",
+          "tags": [
+            "skill:add-model-call"
+          ],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "model-reliability-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "model-reliability-uses",
+          "tags": [
+            "skill:model-reliability"
+          ],
+          "score": 0.6666666666666666,
+          "delta": 0.6666666666666666
+        },
+        {
+          "name": "model-security-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "model-security-uses",
+          "tags": [
+            "skill:model-security"
+          ],
+          "score": 1,
+          "delta": 0
+        }
+      ],
+      "cost_usd": 2.5943027
+    }
+  ]
+}

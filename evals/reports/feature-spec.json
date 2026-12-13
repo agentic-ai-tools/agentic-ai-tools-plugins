@@ -1,0 +1,74 @@
+{
+  "plugin": "feature-spec",
+  "fingerprint": "2bedc6406ba3db0b0bd6518c5313537e471b2ba40d6531205422712091c10e16",
+  "targets": [
+    {
+      "ide": "claude",
+      "format": "claude",
+      "cli_version": "2.1.346",
+      "model": "claude-sonnet-5-5",
+      "judge_model": "claude-haiku-5-5",
+      "date": "2026-12-13",
+      "runs": 3,
+      "overall_score": 1,
+      "cases_passed": 7,
+      "cases_total": 7,
+      "baseline_delta": 0.3095238095238096,
+      "cases": [
+        {
+          "name": "agent-spec-context",
+          "tags": [
+            "agent:spec-context"
+          ],
+          "score": 1,
+          "delta": 0.6666666666666667
+        },
+        {
+          "name": "agent-spec-reviewer",
+          "tags": [
+            "agent:spec-reviewer"
+          ],
+          "score": 1,
+          "delta": 0.5
+        },
+        {
+          "name": "hook-after-edit",
+          "tags": [
+            "hook:after-edit"
+          ],
+          "score": 1,
+          "delta": 1
+        },
+        {
+          "name": "plan-spec-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "plan-spec-uses",
+          "tags": [
+            "skill:plan-spec"
+          ],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "write-spec-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "write-spec-uses",
+          "tags": [
+            "skill:write-spec"
+          ],
+          "score": 1,
+          "delta": 0
+        }
+      ],
+      "cost_usd": 1.5270741949999997
+    }
+  ]
+}
