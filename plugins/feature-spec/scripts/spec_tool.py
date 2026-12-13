@@ -1010,6 +1010,10 @@ def tool_lines(sid: str, root_sid: str) -> list[str]:
         "Check the spec with `ST check`. In the last pull request for the feature, run "
         f"`ST coverage {root_sid}` until it reports no missing criterion, then "
         f"`ST ship {root_sid}`. After it merges, change an item with `ST amend`.",
+        "Once the build is done, ask the user to choose `Verify`, `Review` (when a code-review "
+        "skill is available), or `Next wave`, or `Ship` for the last wave or the integration "
+        "work, and handle the answer as the `plan-spec` skill's After the build section "
+        "describes.",
     ]
 
 

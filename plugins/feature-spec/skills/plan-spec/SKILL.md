@@ -11,10 +11,29 @@ Run `ST plan FS-NNN` from the repository root, and show the user its output unch
 
 - If it refuses because the spec or a child is not approved, or because the check fails, report that. Offer to finish the spec with the `write-spec` skill, which approves it with `ST approve FS-NNN` once the user says so. Do not plan around it.
 - If it starts with a WARNING that the spec files differ from `origin/main`, tell the user to merge the spec pull request before starting sessions from `main`. A session started from `main` would not find the files.
-- Each prompt is meant for a fresh session in native plan mode: `/plan` or Shift+Tab in Claude Code, Plan mode in Cursor.
+- Each prompt is meant for a fresh session in native plan mode: `/plan` or Shift+Tab in Claude Code, Plan mode in Cursor. `Plan now` (below) plans the chosen spec in this session instead.
 - Specs in the same wave do not depend on each other. But if the wave lists **shared files**, building them in parallel will conflict. Offer to build those one after another, each branch based on the one before, or ask the user for a merge order. Otherwise, offer parallel sessions or worktrees. Start a wave only once the waves before it are planned.
 - If an **external prerequisite** such as `acme-contracts@v0.1.0` is listed, check that it is released before wave 1 starts.
-- If the user asks you to plan one of them in this session, enter plan mode and use that spec's prompt as the request.
+- After showing the output for an approved spec, ask one question with the choices `Plan now` and `Later`, and handle the answer as in **After approval**. If the user asks in their own words to plan one of them in this session, that is `Plan now`.
+
+## After approval
+
+The `write-spec` skill hands over here once a spec is approved, with the answer to `Plan now`, `Show plan prompts`, or `Later`. Ask each question with AskUserQuestion, or the agent's own multiple-choice question tool, where it exists, and otherwise in text with the choices as the replies.
+
+- **`Plan now`.** Run `ST plan <top ID>`. When wave 1 holds one spec, take its prompt. When it holds two to four, ask which to plan, one choice per spec. When it holds more than four, offer the first three by ID and `Show plan prompts`. Then enter plan mode with the agent's mode-switch tool (EnterPlanMode in Claude Code) and plan with that prompt as the request. Where the agent has no such tool, show the prompt in one fenced block and tell the user to switch to plan mode (Shift+Tab or `/plan` in Claude Code, Plan mode in Cursor) and paste it.
+- **`Show plan prompts`.** Show the output of `ST plan <top ID>` unchanged, as above.
+- **`Later`.** Print the line to resume with, `/feature-spec:plan-spec <top ID>` in Claude Code or "plan <top ID>" in any agent, and the current branch, which a later session must check out until the spec pull request merges.
+
+## After the build
+
+When every step of a spec's plan is done and the repository's tests pass, ask one question that names the spec, in the same way as **After approval**, with the choices `Verify`, `Review`, and `Next wave`. `Review` is offered only when a code-review skill is available, that is, the agent's list of skills holds one whose name ends in `review`. After `Verify` or `Review`, ask again.
+
+Work out the choices from `ST plan <top ID>`: the spec's wave, the other specs in that wave, whether it is the last wave, and whether the parent has an `Integration` prompt. Match those spec IDs against `ST claims`, and ignore this spec's own claim and every `STALE` line. `Ship` replaces `Next wave` only for a spec in the last wave whose parent has no integration prompt (or that has no parent), or for the integration work, and only when no other spec of the family has a non-stale claim. When the spec is in the last wave but a sibling still has a non-stale claim, `Wait` replaces `Next wave`.
+
+- **`Verify`.** Run the repository's tests and `ST coverage <spec ID>`. Report each active acceptance criterion of the spec as missing a test (a `missing` line), a manual check (a `manual` line, with the criterion's text so the user can do it), or covered (every other one), with the test result.
+- **`Review`.** Run the available code-review skill, preferring `ponytail-review` when there are several, on the changes of the current branch since its merge base with origin's default branch, or with the base branch the user names. Show the findings, and change no file unless the user asks.
+- **`Next wave`.** Run `ST claims` and `ST plan <top ID>`. When another spec of the same wave has a claim not marked `STALE`, name it and ask `Wait` or `Continue anyway`. `Wait` prints the **After approval** `Later` line and ends the turn. Otherwise say that sessions for the next wave start once this wave's pull requests merge, and offer the next wave's specs as `Plan now` does for wave 1.
+- **`Ship`.** Run `ST coverage <top ID>`. When it reports no missing criterion, run `ST ship <top ID>` on the current branch, before its pull request merges, and show its output. Otherwise list the missing criteria and ask again. `ST ship` still refuses on its own while a criterion has no test.
 
 ## Design gaps and decisions
 
@@ -40,7 +59,7 @@ Agents building in parallel keep a shared record of their work on `origin`, unde
 - `ST claim FS-NNN --files <files>` claims a spec before writing code and prints the claim it recorded. It fails if the spec is not approved, or if another agent already claims it. When it warns that the claimed files and the files section 4 names differ, add the missing files to section 4 in the same pull request, so `plan` sees them.
 - `ST release FS-NNN` removes a claim.
 
-When the last pull request for the feature is ready, and before it merges, run `ST coverage FS-NNN`, then `ST ship FS-NNN` (see the `write-spec` skill). `ship` refuses while an acceptance criterion has no test that names it, and releases the claims of the spec and its children. After the merge, change an item with `ST amend`.
+When the last pull request for the feature is ready, and before it merges, run `ST coverage FS-NNN`, then `ST ship FS-NNN`, which is what `Ship` in **After the build** does (see the `write-spec` skill). `ship` refuses while an acceptance criterion has no test that names it, and releases the claims of the spec and its children. After the merge, change an item with `ST amend`.
 
 ## Known environment issues
 
