@@ -17,8 +17,11 @@ jobs:
     name: Build, drift check, test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the version check compares with origin/main
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - run: python -m pip install -e ".[dev]"
@@ -27,3 +30,6 @@ jobs:
       - name: Generated files match src/
         run: python scripts/build.py --check
       - run: python -m pytest
+      - name: Every changed plugin and the marketplace have the next version
+        if: github.event_name == 'pull_request'
+        run: python scripts/check_version.py --base origin/main

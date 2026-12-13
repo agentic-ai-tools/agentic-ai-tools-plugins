@@ -242,10 +242,11 @@ def build(root: Path = ROOT) -> dict[str, str]:
         )
     if not entries:
         raise BuildError("src/ holds no plugins")
+    version = str(read_yaml(root / "src" / "marketplace.yaml")["version"])
     marketplace = {
         "name": MARKETPLACE,
         "owner": OWNER,
-        "metadata": {"description": DESCRIPTION},
+        "metadata": {"description": DESCRIPTION, "version": version},
         "plugins": entries,
     }
     files[".claude-plugin/marketplace.json"] = dump_json(marketplace)
