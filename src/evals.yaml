@@ -1,6 +1,6 @@
 # Eval settings for scripts/evals.py. Changing a plugin's entry makes its report stale.
 defaults:
-  model: claude-sonnet-5-5
+  model: claude-haiku-5-5
   judge_model: claude-haiku-5-5
   runs: 3
   max_cost_usd: 10

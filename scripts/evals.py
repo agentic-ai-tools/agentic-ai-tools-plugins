@@ -259,12 +259,12 @@ def run_errors(result) -> list[str]:
 TARGETS = {"claude": run_claude}
 
 
-def cost_per_run(root: Path) -> float | None:
-    """US dollars per case run (both arms), from the reports already committed."""
+def cost_per_run(root: Path, model: str) -> float | None:
+    """US dollars per case run (both arms), from the reports already run on this model."""
     cost = count = 0.0
     for path in (root / REPORTS).glob("*.json"):
         for t in json.loads(path.read_text(encoding="utf-8")).get("targets", []):
-            if t.get("cost_usd") and t.get("cases_total"):
+            if t.get("model") == model and t.get("cost_usd") and t.get("cases_total"):
                 cost += t["cost_usd"]
                 count += t["cases_total"] * t["runs"]
     return cost / count if count else None
@@ -279,7 +279,7 @@ def run(
     dry_run: bool = False,
 ) -> None:
     config = load_config(root)
-    rate = cost_per_run(root)
+    rate = cost_per_run(root, config["defaults"]["model"])
     todo = []
     for plugin in names or plugins(root):
         current = fingerprint(root, plugin)
