@@ -29,6 +29,7 @@ def repo(tmp_path: Path) -> Path:
     write(src / "skills/do-it/SKILL.md", "---\nname: do-it\ndescription: Does it.\n---\n\nBody\n")
     write(src / "hooks.yaml", "after-edit:\n  - command: python {root}/scripts/x.py\n")
     write(src / "scripts/x.py", "print('x')\n")
+    write(tmp_path / "src/marketplace.yaml", "version: 2.3.4\n")
     return tmp_path
 
 
@@ -88,6 +89,7 @@ def test_manifests_keep_agent_specific_files_apart(repo: Path) -> None:
         market = json.loads(files[f"{name}/marketplace.json"])
         assert market["name"] == "agentic-ai-tools"
         assert market["plugins"][0]["source"] == "./plugins/demo"
+        assert market["metadata"]["version"] == "2.3.4"
 
 
 @pytest.mark.parametrize(

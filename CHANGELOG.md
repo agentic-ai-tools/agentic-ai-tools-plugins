@@ -1,8 +1,15 @@
 # Changelog
 
-## Unreleased
+Each merge to `main` is a release, named for the marketplace version, with a section here.
 
-- Releases: every merge to `main` is a release. Once CI passes on `main`, the `Release` workflow creates a GitHub release tagged `<plugin>-v<version>` for each plugin version without one, with this file's lines for that version as its notes (`scripts/release.py`).
+## 1.1.0
+
+- Releases: every merge to `main` is a release. Once CI passes on `main`, the `Release` workflow creates the GitHub release `v<marketplace version>` with this file's section as its notes, and a `<plugin>-v<version>` tag for each plugin version without one (`scripts/release.py`).
+- Versions: the marketplace files carry `metadata.version`, from `src/marketplace.yaml`. CI fails a pull request unless every changed plugin and the marketplace have exactly the next version after `main`'s, with a line in this file's section for the new marketplace version (`scripts/check_version.py`). Versions no longer skip when a feature is built across stacked branches.
+
+## 1.0.0
+
+The baseline: every change up to the first versioned marketplace.
 
 - `feature-spec` 0.7.1 (FS-006): user guide in `plugins/feature-spec/README.md`, linked from the root README: install, how it works, single-repository and multi-repository flows with Mermaid diagrams, a workspace layout for agents (sibling repositories, worktrees, read access), every `spec_tool.py` command, and troubleshooting. Build: a plugin's `src/<plugin>/README.md` ships as `plugins/<plugin>/README.md`.
 - `feature-spec` 0.7.0 (FS-008): wave completion buttons. When a spec's build is done, `plan-spec` asks `Verify` (tests and `ST coverage`), `Review` (with an installed code-review skill, preferring `ponytail-review`), or `Next wave`, or `Ship` after the last wave or the integration work once no sibling claim is open. Every plan prompt carries a line that asks the same, so a fresh session offers it too.

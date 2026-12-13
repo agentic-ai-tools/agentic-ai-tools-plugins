@@ -71,6 +71,7 @@ A source plugin holds:
 ```text
 src/<plugin>/
   plugin.yaml          name, version, description
+src/marketplace.yaml   version: the marketplace version, bumped with every release
   rules/*.md           frontmatter: description, and exactly one of alwaysApply: true or globs
   skills/<name>/       SKILL.md (frontmatter: name, description) and any files it uses
   agents/*.md          frontmatter: name, description
@@ -81,7 +82,19 @@ src/<plugin>/
 
 In a hook `command`, `{root}` is the plugin's install folder. The build writes `"${CLAUDE_PLUGIN_ROOT}"` for Claude Code and `.` for Cursor. Anything with no mapping for both agents fails the build.
 
-Bump the plugin's `version` in `plugin.yaml` with every change and add a line to [CHANGELOG.md](CHANGELOG.md). A rule change that would fail existing repositories is a major version.
+### Versions and releases
+
+Every merge to `main` is a release, named for the marketplace version in `src/marketplace.yaml`. Once CI passes on `main`, the `Release` workflow creates the GitHub release `v<marketplace version>` and a `<plugin>-v<version>` tag for each new plugin version.
+
+In each pull request into `main`, bump once, to the next version after `main`'s:
+
+- every plugin you changed, in its `plugin.yaml`: patch, minor, or major, one step. A rule change that would fail existing repositories is a major version. A new plugin starts at 0.1.0.
+- the marketplace, in `src/marketplace.yaml`: at least the highest plugin step. A new plugin needs minor, and a removed one needs major.
+- [CHANGELOG.md](CHANGELOG.md): a `## <marketplace version>` section with a line naming `` `<plugin>` <version> `` for each bump.
+
+`python scripts/check_version.py` checks all three against `origin/main`, and CI fails the pull request when one is missing or skips a number.
+
+Keep branches short-lived, one pull request each. A feature built in waves either merges each wave into `main` as its own release, or stacks its wave branches and merges once through the last. A stacked branch does not bump again: versions are compared with `main`, so it already carries the bump of the branch below it.
 
 ## How each agent gets it
 

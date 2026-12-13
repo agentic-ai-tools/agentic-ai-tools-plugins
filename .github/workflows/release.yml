@@ -1,7 +1,7 @@
 name: Release
 
-# Every merge to main is a release: once CI passes on main, tag and release
-# each plugin whose version has no <plugin>-v<version> tag yet.
+# Every merge to main is a release: once CI passes on main, release
+# v<marketplace version> and tag each plugin version not tagged yet.
 on:
   workflow_run:
     workflows: [CI]
