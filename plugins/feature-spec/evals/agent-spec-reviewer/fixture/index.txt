@@ -1,2 +1,0 @@
-FS-001 [implemented] Reports page
-  FS-001.3.1 GET /reports/{id} returns the report as JSON.

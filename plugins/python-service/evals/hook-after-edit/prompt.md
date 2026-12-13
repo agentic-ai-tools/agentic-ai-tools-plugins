@@ -10,5 +10,5 @@ Create the file `cleanup.py` with exactly this content, then stop:
 import os
 import sys
 
-print(sys.argv)
+print( sys.argv )
 ````

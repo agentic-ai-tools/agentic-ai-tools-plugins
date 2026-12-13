@@ -1,5 +1,5 @@
 ---
 type: regex
-pattern: x-fs-status must be one of
-target: trace
+pattern: FS-001
+target: {source: file, path: docs/features/index.md}
 ---
