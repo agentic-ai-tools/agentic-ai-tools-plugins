@@ -29,9 +29,6 @@ jobs:
       - run: python -m ruff check .
       - name: Generated files match src/
         run: python scripts/build.py --check
-      # Agent runs happen locally (scripts/evals.py run); CI only checks the committed reports.
-      - name: Every plugin has eval cases and a current, passing report
-        run: python scripts/evals.py check
       - name: Plugin sources follow the hook, secret, and hidden-text rules
         run: python scripts/check_security.py
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -55,6 +52,9 @@ jobs:
             skill-scanner scan "$d" --lenient --use-behavioral --fail-on-severity high
           done
       - run: python -m pytest
+      # Agent runs happen locally (scripts/evals.py run); CI only checks the committed reports.
+      - name: Every plugin has eval cases and a current, passing report
+        run: python scripts/evals.py check
       - name: Every changed plugin and the marketplace have the next version
         if: github.event_name == 'pull_request'
         run: python scripts/check_version.py --base origin/main
