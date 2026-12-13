@@ -185,6 +185,22 @@ def test_claude_validator_accepts_marketplace() -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def test_eval_cases_ship_with_the_plugin(repo: Path) -> None:
+    # FS-011.6.1
+    write(repo / "src/demo/evals/a/prompt.md", "---\ntags: [x]\n---\n\nDo it.\n")
+    write(repo / "src/demo/evals/a/graders/g.md", "---\ntype: llm\n---\n\nPASS if done.\n")
+    write(repo / "src/demo/evals/mocks/srv/tool.md", "mock\n")
+    write(repo / "src/demo/evals/results/2026/aggregate-result.json", "{}\n")
+    files = build.build(repo)
+    assert files["plugins/demo/evals/a/prompt.md"].endswith("Do it.\n")
+    assert "plugins/demo/evals/a/graders/g.md" in files
+    assert "plugins/demo/evals/mocks/srv/tool.md" in files
+    assert not any("/results/" in k for k in files)
+    write(repo / "src/demo/evals/b/prompt.md", "Do b.\n")
+    with pytest.raises(build.BuildError, match=r"evals[\\/]b: needs prompt.md and"):
+        build.build(repo)
+
+
 def test_a_plugin_readme_ships_with_the_plugin(repo: Path) -> None:
     # FS-006.6.1
     write(repo / "src/demo/README.md", "# Demo guide\n\nSee [skills](skills/do-it/SKILL.md).\n")
