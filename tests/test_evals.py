@@ -11,7 +11,6 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 import build  # noqa: E402
-
 import evals  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
