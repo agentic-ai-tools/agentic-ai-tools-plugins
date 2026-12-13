@@ -11,9 +11,8 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: release
-  cancel-in-progress: false
+# No concurrency group: GitHub would cancel a waiting run when a newer one queues, and that
+# merge would never be released. Runs are independent: each tags only its own bumps.
 
 jobs:
   release:
