@@ -1,6 +1,6 @@
 {
   "plugin": "react-portal",
-  "fingerprint": "10c773ed30046e0c196ca8c57fc47863f3dfc2e4185fad7bfc60944582b9a775",
+  "fingerprint": "f06f1d1565c03c1cac21ec36c0aa9d6b70272e5408763cd8052d87869fe3bf7f",
   "targets": [
     {
       "ide": "claude",
@@ -8,12 +8,12 @@
       "cli_version": "2.1.346",
       "model": "claude-haiku-5-5",
       "judge_model": "claude-haiku-5-5",
-      "date": "2026-12-13",
+      "date": "2026-12-14",
       "runs": 3,
-      "overall_score": 0.8518518518518519,
+      "overall_score": 1,
       "cases_passed": 9,
       "cases_total": 9,
-      "baseline_delta": 0.2222222222222222,
+      "baseline_delta": 0.35185185185185186,
       "cases": [
         {
           "name": "add-data-table-not-needed",
@@ -40,8 +40,8 @@
           "tags": [
             "skill:add-page"
           ],
-          "score": 0,
-          "delta": 0
+          "score": 1,
+          "delta": 0.8333333333333334
         },
         {
           "name": "hook-after-edit",
@@ -62,8 +62,8 @@
           "tags": [
             "skill:ui-foundations"
           ],
-          "score": 0.6666666666666666,
-          "delta": 0.6666666666666666
+          "score": 1,
+          "delta": 1
         },
         {
           "name": "web-security-not-needed",
@@ -80,7 +80,7 @@
           "delta": 0
         }
       ],
-      "cost_usd": 0.28615907999999995
+      "cost_usd": 0.26052092000000004
     }
   ]
 }
