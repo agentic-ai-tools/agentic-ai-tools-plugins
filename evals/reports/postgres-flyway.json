@@ -1,0 +1,50 @@
+{
+  "plugin": "postgres-flyway",
+  "fingerprint": "17d29f3c616bb1075ffc0d5d97ab4bd080280eb34fb600bc74ad58726d2ce9d9",
+  "targets": [
+    {
+      "ide": "claude",
+      "format": "claude",
+      "cli_version": "2.1.346",
+      "model": "claude-sonnet-5-5",
+      "judge_model": "claude-haiku-5-5",
+      "date": "2026-12-13",
+      "runs": 3,
+      "overall_score": 1,
+      "cases_passed": 4,
+      "cases_total": 4,
+      "baseline_delta": 0.33333333333333337,
+      "cases": [
+        {
+          "name": "flyway-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "flyway-uses",
+          "tags": [
+            "skill:flyway"
+          ],
+          "score": 1,
+          "delta": 0.33333333333333337
+        },
+        {
+          "name": "migration-safety-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "migration-safety-uses",
+          "tags": [
+            "skill:migration-safety"
+          ],
+          "score": 1,
+          "delta": 1
+        }
+      ],
+      "cost_usd": 0.8148751000000001
+    }
+  ]
+}

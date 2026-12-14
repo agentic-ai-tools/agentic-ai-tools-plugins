@@ -1,0 +1,11 @@
+# Eval settings for scripts/evals.py. Changing a plugin's entry makes its report stale.
+defaults:
+  model: claude-haiku-5-5
+  judge_model: claude-haiku-5-5
+  runs: 3
+  max_cost_usd: 10
+  threshold: 0.8
+  min_delta: 0
+targets:
+  - {ide: claude, format: claude}
+plugins: {}

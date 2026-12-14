@@ -1,0 +1,128 @@
+{
+  "plugin": "python-service",
+  "fingerprint": "f1a1dd07eed2073d9dd4f655d8c2abfb3eadaed662b6962d61976cc2b3a09d59",
+  "targets": [
+    {
+      "ide": "claude",
+      "format": "claude",
+      "cli_version": "2.1.346",
+      "model": "claude-haiku-5-5",
+      "judge_model": "claude-haiku-5-5",
+      "date": "2026-12-14",
+      "runs": 3,
+      "overall_score": 0.9777777777777777,
+      "cases_passed": 15,
+      "cases_total": 15,
+      "baseline_delta": 0.33111111111111113,
+      "cases": [
+        {
+          "name": "add-endpoint-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "add-endpoint-uses",
+          "tags": [
+            "skill:add-endpoint"
+          ],
+          "score": 1,
+          "delta": 0.5
+        },
+        {
+          "name": "add-port-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "add-port-uses",
+          "tags": [
+            "skill:add-port"
+          ],
+          "score": 1,
+          "delta": 0.1333333333333333
+        },
+        {
+          "name": "add-store-query-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "add-store-query-uses",
+          "tags": [
+            "skill:add-store-query"
+          ],
+          "score": 1,
+          "delta": 1
+        },
+        {
+          "name": "hook-after-edit",
+          "tags": [
+            "hook:after-edit"
+          ],
+          "score": 1,
+          "delta": 1
+        },
+        {
+          "name": "python-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "python-uses",
+          "tags": [
+            "skill:python"
+          ],
+          "score": 0.6666666666666666,
+          "delta": 0.3333333333333333
+        },
+        {
+          "name": "service-layers-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "service-layers-uses",
+          "tags": [
+            "skill:service-layers"
+          ],
+          "score": 1,
+          "delta": 1
+        },
+        {
+          "name": "service-reliability-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "service-reliability-uses",
+          "tags": [
+            "skill:service-reliability"
+          ],
+          "score": 1,
+          "delta": 0.6666666666666667
+        },
+        {
+          "name": "service-security-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "service-security-uses",
+          "tags": [
+            "skill:service-security"
+          ],
+          "score": 1,
+          "delta": 0.33333333333333337
+        }
+      ],
+      "cost_usd": 0.51654055
+    }
+  ]
+}

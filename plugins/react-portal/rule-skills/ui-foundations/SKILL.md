@@ -5,7 +5,7 @@ description: Tokens, themes, type, layout, motion, and accessibility rules for e
 
 # UI foundations
 
-Stack: TypeScript, React 19, Vite, React Router, TanStack Query. Plain CSS with custom-property tokens, no CSS framework. Shared tokens, fonts, icons, and components come from `@agentic-ai-tools/ui` once it exists.
+Stack: TypeScript, React 19, Vite, React Router, TanStack Query, and `oxlint` as a required dev dependency in `package.json`, which the plugin's after-edit hook runs on every edited file. Plain CSS with custom-property tokens, no CSS framework. Shared tokens, fonts, icons, and components come from `@agentic-ai-tools/ui` once it exists.
 
 - Components reference tokens only. A hard-coded colour breaks the light theme and review rejects it. Dark values live on `:root`, light values on `[data-theme="light"]` and `@media print`. Dark is the default.
 - The cyan, blue, and violet ring (`--grad-brand`) marks only the active step, a selected card, a panel's top edge, and a hero. Never body text, never data colour.

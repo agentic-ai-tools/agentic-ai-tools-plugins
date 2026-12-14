@@ -1,0 +1,50 @@
+{
+  "plugin": "org-core",
+  "fingerprint": "9040e67bde10bd0ef9223c550ee959a436b0f9811052ae1078b57a58445afec7",
+  "targets": [
+    {
+      "ide": "claude",
+      "format": "claude",
+      "cli_version": "2.1.346",
+      "model": "claude-haiku-5-5",
+      "judge_model": "claude-haiku-5-5",
+      "date": "2026-12-14",
+      "runs": 3,
+      "overall_score": 1,
+      "cases_passed": 4,
+      "cases_total": 4,
+      "baseline_delta": 0.16666666666666669,
+      "cases": [
+        {
+          "name": "add-runbook-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "add-runbook-uses",
+          "tags": [
+            "skill:add-runbook"
+          ],
+          "score": 1,
+          "delta": 0.6666666666666667
+        },
+        {
+          "name": "threat-model-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "threat-model-uses",
+          "tags": [
+            "skill:threat-model"
+          ],
+          "score": 1,
+          "delta": 0
+        }
+      ],
+      "cost_usd": 0.21263045000000003
+    }
+  ]
+}

@@ -20,5 +20,9 @@ line-length = 100
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "W"]
 
+[tool.ruff.lint.isort]
+# scripts/ modules imported by tests; fixed so a top-level evals/ folder does not change the grouping.
+known-first-party = ["build", "evals", "check_version", "check_security"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

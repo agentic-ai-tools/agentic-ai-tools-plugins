@@ -31,7 +31,8 @@ EVENTS = {
     "stop": ("Stop", None, "stop"),
 }
 SOURCE_ENTRIES = {
-    "plugin.yaml", "rules", "skills", "agents", "scripts", "hooks.yaml", "mcp.yaml", "README.md"
+    "plugin.yaml", "rules", "skills", "agents", "scripts", "hooks.yaml", "mcp.yaml", "README.md",
+    "evals",
 }  # fmt: skip
 CLAUDE_ROOT = '"${CLAUDE_PLUGIN_ROOT}"'
 # Claude Code runs hooks in bash (Git Bash on Windows); stock macOS has python3 but no python.
@@ -148,7 +149,9 @@ def copy_tree(src: Path, prefix: str, out: dict[str, str]) -> None:
     if src.is_dir():
         # shortcut: text files only; read bytes if a plugin ever ships a binary asset.
         for path in sorted(
-            p for p in src.rglob("*") if p.is_file() and "__pycache__" not in p.parts
+            p
+            for p in src.rglob("*")
+            if p.is_file() and not {"__pycache__", "results"} & set(p.relative_to(src).parts)
         ):
             out[f"{prefix}/{path.relative_to(src).as_posix()}"] = path.read_text(encoding="utf-8")
 
@@ -192,6 +195,12 @@ def build_plugin(src: Path) -> tuple[dict, dict[str, str]]:
             raise BuildError(f"{agent}: needs name and description")
     copy_tree(src / "agents", "agents", out)
     copy_tree(src / "scripts", "scripts", out)
+    for case in sorted(p for p in (src / "evals").glob("*") if p.is_dir()):
+        if case.name in {"mocks", "results"}:
+            continue
+        if not (case / "prompt.md").is_file() or not any((case / "graders").glob("*")):
+            raise BuildError(f"{case}: needs prompt.md and at least one file in graders/")
+    copy_tree(src / "evals", "evals", out)  # claude plugin eval reads <plugin>/evals/
     if (src / "README.md").exists():  # a guide for people; one copy serves both agents
         out["README.md"] = (src / "README.md").read_text(encoding="utf-8")
     add_shared_scripts(src, out)

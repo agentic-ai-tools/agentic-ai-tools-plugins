@@ -1,0 +1,86 @@
+{
+  "plugin": "react-portal",
+  "fingerprint": "f06f1d1565c03c1cac21ec36c0aa9d6b70272e5408763cd8052d87869fe3bf7f",
+  "targets": [
+    {
+      "ide": "claude",
+      "format": "claude",
+      "cli_version": "2.1.346",
+      "model": "claude-haiku-5-5",
+      "judge_model": "claude-haiku-5-5",
+      "date": "2026-12-14",
+      "runs": 3,
+      "overall_score": 1,
+      "cases_passed": 9,
+      "cases_total": 9,
+      "baseline_delta": 0.35185185185185186,
+      "cases": [
+        {
+          "name": "add-data-table-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "add-data-table-uses",
+          "tags": [
+            "skill:add-data-table"
+          ],
+          "score": 1,
+          "delta": 0.33333333333333337
+        },
+        {
+          "name": "add-page-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "add-page-uses",
+          "tags": [
+            "skill:add-page"
+          ],
+          "score": 1,
+          "delta": 0.8333333333333334
+        },
+        {
+          "name": "hook-after-edit",
+          "tags": [
+            "hook:after-edit"
+          ],
+          "score": 1,
+          "delta": 1
+        },
+        {
+          "name": "ui-foundations-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "ui-foundations-uses",
+          "tags": [
+            "skill:ui-foundations"
+          ],
+          "score": 1,
+          "delta": 1
+        },
+        {
+          "name": "web-security-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "web-security-uses",
+          "tags": [
+            "skill:web-security"
+          ],
+          "score": 1,
+          "delta": 0
+        }
+      ],
+      "cost_usd": 0.26052092000000004
+    }
+  ]
+}

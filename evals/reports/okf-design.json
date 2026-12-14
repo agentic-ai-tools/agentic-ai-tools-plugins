@@ -1,0 +1,50 @@
+{
+  "plugin": "okf-design",
+  "fingerprint": "0f2cd4e1f9bf4fe0e7e902baba482d72764172945365d7874775366e979557b7",
+  "targets": [
+    {
+      "ide": "claude",
+      "format": "claude",
+      "cli_version": "2.1.346",
+      "model": "claude-sonnet-5-5",
+      "judge_model": "claude-haiku-5-5",
+      "date": "2026-12-13",
+      "runs": 3,
+      "overall_score": 1,
+      "cases_passed": 4,
+      "cases_total": 4,
+      "baseline_delta": 0.25,
+      "cases": [
+        {
+          "name": "okf-author-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "okf-author-uses",
+          "tags": [
+            "skill:okf-author"
+          ],
+          "score": 1,
+          "delta": 1
+        },
+        {
+          "name": "okf-check-not-needed",
+          "tags": [],
+          "score": 1,
+          "delta": 0
+        },
+        {
+          "name": "okf-check-uses",
+          "tags": [
+            "skill:okf-check"
+          ],
+          "score": 1,
+          "delta": 0
+        }
+      ],
+      "cost_usd": 0.7826150000000001
+    }
+  ]
+}

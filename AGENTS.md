@@ -12,7 +12,11 @@ python scripts/check_version.py  # versions are the next ones after origin/main
 python scripts/check_security.py # hook allowlist, no network or secrets, no hidden text in src/
 python -m pytest
 python -m ruff format . && python -m ruff check .
+python scripts/evals.py run [--plugin NAME] [-j 4]  # agent evals on your own Claude login
+python scripts/evals.py check    # what CI runs: cases exist, reports current and passing
 ```
+
+A pull request that changes a plugin commits that plugin's new `evals/reports/<plugin>.json`, from `python scripts/evals.py run --plugin <plugin>`. Hook cases run the hook's own tool, so `ruff`, `terraform`, and `oxlint` (through `npx --no-install`) must be on `PATH`.
 
 ## Repository rules
 
