@@ -29,6 +29,28 @@ jobs:
       - run: python -m ruff check .
       - name: Generated files match src/
         run: python scripts/build.py --check
+      - name: Plugin sources follow the hook, secret, and hidden-text rules
+        run: python scripts/check_security.py
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      # The Claude Code validator; tests/test_build.py also runs it once claude is on PATH.
+      - run: npm install -g @anthropic-ai/claude-code@2.1.346
+      - name: Claude Code validator accepts the marketplace and every plugin
+        run: |
+          claude plugin validate --strict .
+          for p in plugins/*/; do claude plugin validate --strict "$p"; done
+      # Offline analyzers only (static, bytecode, pipeline, behavioral): no LLM, no remote API.
+      - run: python -m pip install cisco-ai-skill-scanner==2.3.3
+      - name: Skill scanner finds nothing high or critical
+        run: |
+          shopt -s nullglob
+          for d in plugins/*/skills/ plugins/*/rule-skills/; do
+            skill-scanner scan-all "$d" --recursive --use-behavioral --fail-on-severity high
+          done
+          for d in plugins/*/agents/; do
+            skill-scanner scan "$d" --lenient --use-behavioral --fail-on-severity high
+          done
       - run: python -m pytest
       - name: Every changed plugin and the marketplace have the next version
         if: github.event_name == 'pull_request'
