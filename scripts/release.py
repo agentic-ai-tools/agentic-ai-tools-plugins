@@ -40,17 +40,31 @@ def pending(
     return release, [tag for tag in plugin_tags if tag not in tags]
 
 
+def base(root: Path) -> str:
+    """The last commit on main's first-parent line whose marketplace version differs from HEAD's.
+
+    A stack of pull requests can land as several commits in one push, so HEAD^1 may already
+    carry the new version; the commit before that version appeared is what the merge started from.
+    """
+    head = state(git(root, "show", f"HEAD:{MARKETPLACE}"))["marketplace"]
+    for sha in git(root, "rev-list", "--first-parent", "HEAD").split()[1:]:
+        if state(git(root, "show", f"{sha}:{MARKETPLACE}"))["marketplace"] != head:
+            return sha
+    return "HEAD^1"
+
+
 def main(argv: list[str]) -> int:
     if len(argv) != 1:
         print("usage: release.py <commit sha>", file=sys.stderr)
         return 2
     sha = argv[0]
-    before = state(git(ROOT, "show", f"HEAD^1:{MARKETPLACE}"))
+    start = base(ROOT)
+    before = state(git(ROOT, "show", f"{start}:{MARKETPLACE}"))
     release, plugin_tags = pending(ROOT, set(git(ROOT, "tag").split()), before)
     if release:
-        problems = check(ROOT, "HEAD^1")
+        problems = check(ROOT, start)
         if problems:
-            print("not released: versions are not the next ones after HEAD^1", file=sys.stderr)
+            print(f"not released: versions are not the next ones after {start}", file=sys.stderr)
             print("\n".join(problems), file=sys.stderr)
             return 1
         tag, notes = release
