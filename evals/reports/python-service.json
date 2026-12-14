@@ -1,6 +1,6 @@
 {
   "plugin": "python-service",
-  "fingerprint": "f206a3f9e644faf2ae7b02e4928df79148965a2b2b67323d55f8385a6eee5b5a",
+  "fingerprint": "f1a1dd07eed2073d9dd4f655d8c2abfb3eadaed662b6962d61976cc2b3a09d59",
   "targets": [
     {
       "ide": "claude",
@@ -8,12 +8,12 @@
       "cli_version": "2.1.346",
       "model": "claude-haiku-5-5",
       "judge_model": "claude-haiku-5-5",
-      "date": "2026-12-13",
+      "date": "2026-12-14",
       "runs": 3,
-      "overall_score": 0.9555555555555555,
+      "overall_score": 0.9777777777777777,
       "cases_passed": 15,
       "cases_total": 15,
-      "baseline_delta": 0.3444444444444444,
+      "baseline_delta": 0.33111111111111113,
       "cases": [
         {
           "name": "add-endpoint-not-needed",
@@ -40,8 +40,8 @@
           "tags": [
             "skill:add-port"
           ],
-          "score": 0.6666666666666666,
-          "delta": 0.6666666666666666
+          "score": 1,
+          "delta": 0.1333333333333333
         },
         {
           "name": "add-store-query-not-needed",
@@ -76,8 +76,8 @@
           "tags": [
             "skill:python"
           ],
-          "score": 1,
-          "delta": 1
+          "score": 0.6666666666666666,
+          "delta": 0.3333333333333333
         },
         {
           "name": "service-layers-not-needed",
@@ -104,8 +104,8 @@
           "tags": [
             "skill:service-reliability"
           ],
-          "score": 0.6666666666666666,
-          "delta": 0
+          "score": 1,
+          "delta": 0.6666666666666667
         },
         {
           "name": "service-security-not-needed",
@@ -119,10 +119,10 @@
             "skill:service-security"
           ],
           "score": 1,
-          "delta": 0
+          "delta": 0.33333333333333337
         }
       ],
-      "cost_usd": 0.5400642200000001
+      "cost_usd": 0.51654055
     }
   ]
 }
